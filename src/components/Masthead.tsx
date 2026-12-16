@@ -1,148 +1,319 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CAMP_META, type CampCategory } from '../core/corpus/presets';
-import { listSchemes } from '../core/schemes/registry';
+import { getScheme, listSchemes } from '../core/schemes/registry';
 import type { SchemeId } from '../core/schemes/types';
 
 interface MastheadProps {
   schemeId: SchemeId;
   onChangeScheme: (id: SchemeId) => void;
   currentCategory: CampCategory;
+  isClinicalMode: boolean;
+  isTargetedMode: boolean;
   onSelectCategory: (cat: CampCategory) => void;
+  onEnterClinicalMode: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   aiLoading: boolean;
   hasDiagAlert: boolean;
   isCloudSignedIn: boolean;
+  userLabel: string | null;
   onRunTargetedTraining: () => void;
   onOpenClassroom: () => void;
   onOpenMemory: () => void;
   onOpenProfile: () => void;
   onOpenMistake: () => void;
+  onOpenWeeklyBoard: () => void;
   onOpenSync: () => void;
 }
+
+type OpenMenu = 'scheme' | 'camp' | 'clinic' | null;
 
 export const Masthead: React.FC<MastheadProps> = ({
   schemeId,
   onChangeScheme,
   currentCategory,
+  isClinicalMode,
+  isTargetedMode,
   onSelectCategory,
+  onEnterClinicalMode,
   theme,
   onToggleTheme,
   aiLoading,
   hasDiagAlert,
   isCloudSignedIn,
+  userLabel,
   onRunTargetedTraining,
   onOpenClassroom,
   onOpenMemory,
   onOpenProfile,
   onOpenMistake,
+  onOpenWeeklyBoard,
   onOpenSync
 }) => {
   const schemes = listSchemes();
+  const currentScheme = getScheme(schemeId);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+
+    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
+
+  const isCampMode = !isClinicalMode && !isTargetedMode;
+  const currentCampLabel =
+    CAMP_META.find((c) => c.id === currentCategory)?.label || '专项训练';
 
   return (
-    <header className="masthead">
+    <header ref={headerRef} className="masthead">
+      {/* 1. 左侧：品牌标题 + 斜杠 + 无边框方案切换 */}
       <div className="brand-col">
         <span className="brand-title">双拼诊所</span>
-        <select
-          className="scheme-select"
-          aria-label="切换双拼方案"
-          value={schemeId}
-          onChange={(e) => onChangeScheme(e.target.value as SchemeId)}
-        >
-          {schemes.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} ({s.englishName})
-            </option>
-          ))}
-        </select>
+        <span className="brand-slash" aria-hidden="true">
+          /
+        </span>
+        <div className="masthead-dropdown">
+          <button
+            type="button"
+            className="masthead-trigger scheme-trigger"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'scheme'}
+            aria-label="切换双拼方案"
+            onClick={() =>
+              setOpenMenu((prev) => (prev === 'scheme' ? null : 'scheme'))
+            }
+          >
+            <span>{currentScheme.name}</span>
+            <span className="nav-caret" aria-hidden="true">
+              ▾
+            </span>
+          </button>
+          {openMenu === 'scheme' && (
+            <div className="masthead-menu" role="menu" aria-label="双拼方案列表">
+              {schemes.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={s.id === schemeId}
+                  className={`masthead-menu-item ${s.id === schemeId ? 'active' : ''}`}
+                  onClick={(e) => {
+                    onChangeScheme(s.id);
+                    setOpenMenu(null);
+                    e.currentTarget.blur();
+                  }}
+                >
+                  <span>{s.name}</span>
+                  {s.id === schemeId && <span className="menu-check">·</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      <nav className="camp-nav" aria-label="专项训练营">
-        {CAMP_META.map((camp) => (
+      {/* 2. 中间：核心练习模式（纯文字排版，底部 2px 实线高亮） */}
+      <nav className="mode-nav" aria-label="核心练习模式">
+        <div className="masthead-dropdown">
           <button
-            key={camp.id}
             type="button"
-            className={`camp-btn ${currentCategory === camp.id ? 'active' : ''}`}
-            onClick={() => onSelectCategory(camp.id)}
+            className={`nav-tab ${isCampMode ? 'active' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'camp'}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === 'camp' ? null : 'camp'))
+            }
           >
-            {camp.label}
+            <span>{isCampMode ? currentCampLabel : '专项训练'}</span>
+            <span className="nav-caret" aria-hidden="true">
+              ▾
+            </span>
           </button>
-        ))}
-      </nav>
+          {openMenu === 'camp' && (
+            <div className="masthead-menu" role="menu" aria-label="专项训练营">
+              {CAMP_META.map((camp) => {
+                const isSelected = isCampMode && currentCategory === camp.id;
+                return (
+                  <button
+                    key={camp.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
+                    className={`masthead-menu-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectCategory(camp.id);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <span>{camp.label}</span>
+                    {isSelected && <span className="menu-check">·</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-      <div className="tool-nav">
         <button
           type="button"
-          className="tool-btn accent-btn"
+          className={`nav-tab ${isClinicalMode ? 'active' : ''}`}
+          onClick={() => {
+            setOpenMenu(null);
+            onEnterClinicalMode();
+          }}
+          title="60 秒临床压测 · 首键启动倒计时，准确率 ≥ 98% 计入周度稳健榜"
+        >
+          <span>60s 压测</span>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-tab ${isTargetedMode ? 'active' : ''}`}
           disabled={aiLoading}
-          onClick={onRunTargetedTraining}
+          onClick={() => {
+            setOpenMenu(null);
+            onRunTargetedTraining();
+          }}
           title="根据你的 7 维弱点画像与错字记忆自动生成专属靶向短文"
         >
-          <svg className="ico" viewBox="0 0 24 24">
-            <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
-          </svg>
-          <span>{aiLoading ? '生成中...' : '✨ 靶向特训'}</span>
+          <span>{aiLoading ? '生成中...' : '靶向特训'}</span>
+          <span className="nav-hint-dot" aria-hidden="true" />
         </button>
+      </nav>
+
+      {/* 3. 右侧：病历库 / 周榜 / 登录 / 纯图标主题切换 */}
+      <div className="tool-nav">
+        <div className="masthead-dropdown">
+          <button
+            type="button"
+            className="tool-link"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'clinic'}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === 'clinic' ? null : 'clinic'))
+            }
+          >
+            <span>病历库</span>
+            <span className="nav-caret" aria-hidden="true">
+              ▾
+            </span>
+            {hasDiagAlert && <span className="nav-alert-dot" aria-hidden="true" />}
+          </button>
+          {openMenu === 'clinic' && (
+            <div
+              className="masthead-menu align-right"
+              role="menu"
+              aria-label="病历库工具"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenProfile();
+                }}
+              >
+                <span>深度诊断</span>
+                {hasDiagAlert && <span className="dot-alert" />}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenMistake();
+                }}
+              >
+                <span>错词</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenMemory();
+                }}
+              >
+                <span>长期记忆</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenClassroom();
+                }}
+              >
+                <span>发音课堂</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
-          className="tool-btn"
-          onClick={onOpenClassroom}
-          title="小学语文老师标准发音与听音辨别"
+          className="tool-link"
+          onClick={() => {
+            setOpenMenu(null);
+            onOpenWeeklyBoard();
+          }}
+          title="Weekly Index 周度稳健榜 · 准确率 ≥ 98% 入榜"
         >
-          <span>发音课堂</span>
+          <span>周榜</span>
         </button>
 
         <button
           type="button"
-          className="tool-btn"
-          onClick={onOpenMemory}
-          title="14 天曲线与顽固错字 SRS 复习档案"
-        >
-          <span>长期记忆</span>
-        </button>
-
-        <button
-          type="button"
-          className="tool-btn"
-          onClick={onOpenProfile}
-          title="语音基础 vs 操作手误 7 维深度报告"
-        >
-          <span>深度诊断</span>
-          {hasDiagAlert && <span className="dot-alert" />}
-        </button>
-
-        <button
-          type="button"
-          className="tool-btn"
-          onClick={onOpenMistake}
-          title="投喂平时聊天打错的词"
-        >
-          <span>错词</span>
-        </button>
-
-        <button
-          type="button"
-          className="tool-btn"
-          onClick={onOpenSync}
+          className="tool-link"
+          onClick={() => {
+            setOpenMenu(null);
+            onOpenSync();
+          }}
           title="可选跨设备云端同步"
         >
           {isCloudSignedIn && <span className="dot-sync" />}
-          <span>{isCloudSignedIn ? '已同步' : '登录同步'}</span>
+          <span>{isCloudSignedIn ? userLabel || '已登录' : '登录'}</span>
         </button>
 
         <button
           type="button"
-          className="tool-btn"
+          className="tool-icon-btn"
           onClick={onToggleTheme}
-          title="切换白刊 / 墨刊"
+          title={theme === 'dark' ? '切换白刊' : '切换墨刊'}
+          aria-label={theme === 'dark' ? '切换白刊' : '切换墨刊'}
         >
-          <svg className="ico" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="5" />
-            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-          </svg>
-          <span>{theme === 'dark' ? '白刊' : '墨刊'}</span>
+          {theme === 'dark' ? (
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5" />
+              <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" />
+            </svg>
+          ) : (
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+            </svg>
+          )}
         </button>
       </div>
     </header>

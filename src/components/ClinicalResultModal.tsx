@@ -1,0 +1,270 @@
+import React, { useEffect, useState } from 'react';
+import {
+  formatIssueLabel,
+  upsertLeaderboardCallsign,
+  validateCallsign,
+  type ClinicalRunSummary,
+  type LeaderboardProfile
+} from '../core/leaderboard/clinicalService';
+
+export interface ClinicalSubmitState {
+  status: 'idle' | 'submitting' | 'recorded' | 'error';
+  eligible?: boolean;
+  error?: string;
+}
+
+interface ClinicalResultModalProps {
+  open: boolean;
+  result: ClinicalRunSummary | null;
+  schemeName: string;
+  isSignedIn: boolean;
+  userId: string | null;
+  submitState: ClinicalSubmitState;
+  profile: LeaderboardProfile | null;
+  profileLoaded: boolean;
+  onProfileSaved: (profile: LeaderboardProfile) => void;
+  onOpenSync: () => void;
+  onOpenBoard: () => void;
+  onRetry: () => void;
+  onExitClinical: () => void;
+  onClose: () => void;
+  onToast: (msg: string) => void;
+}
+
+export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
+  open,
+  result,
+  schemeName,
+  isSignedIn,
+  userId,
+  submitState,
+  profile,
+  profileLoaded,
+  onProfileSaved,
+  onOpenSync,
+  onOpenBoard,
+  onRetry,
+  onExitClinical,
+  onClose,
+  onToast
+}) => {
+  const [callsignInput, setCallsignInput] = useState('');
+  const [savingCallsign, setSavingCallsign] = useState(false);
+  const [callsignError, setCallsignError] = useState('');
+
+  useEffect(() => {
+    if (!open) {
+      setCallsignInput('');
+      setCallsignError('');
+      setSavingCallsign(false);
+    }
+  }, [open]);
+
+  if (!open || !result) return null;
+
+  const issueLabel = formatIssueLabel(result.weekKey, result.schemeId);
+  const needsCallsign = isSignedIn && Boolean(userId) && profileLoaded && !profile?.callsign;
+
+  const handleSaveCallsign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || savingCallsign) return;
+    const check = validateCallsign(callsignInput);
+    if (!check.ok) {
+      setCallsignError(check.error || '代号格式无效');
+      return;
+    }
+    setCallsignError('');
+    setSavingCallsign(true);
+    const res = await upsertLeaderboardCallsign({
+      userId,
+      callsign: check.value,
+      schemeId: result.schemeId,
+      showOnBoard: true
+    });
+    setSavingCallsign(false);
+    if (res.ok && res.profile) {
+      onProfileSaved(res.profile);
+      onToast(`榜单代号「${res.profile.callsign}」已保存`);
+    } else {
+      setCallsignError(res.error || '保存代号失败，请稍后重试');
+    }
+  };
+
+  const renderSignedInStatus = () => {
+    if (submitState.status === 'submitting') {
+      return (
+        <div className="clinical-status-box">
+          正在校验击键节律并同步成绩至云端...
+        </div>
+      );
+    }
+    if (submitState.status === 'error') {
+      return (
+        <div className="clinical-status-box error">
+          {submitState.error || '云端同步失败'} · 本地 60 秒成绩已保留
+        </div>
+      );
+    }
+    if (submitState.status === 'recorded') {
+      if (submitState.eligible) {
+        return (
+          <div className="clinical-status-box eligible">
+            <div>已通过 60 秒稳健校验（准确率 ≥ 98.00%）</div>
+            {profile?.callsign ? (
+              <div className="clinical-status-sub">
+                {profile.show_on_board
+                  ? `已以代号「${profile.callsign}」计入 ${issueLabel} 榜单`
+                  : `当前已开启「隐藏我的上榜记录」，成绩仅自己可见`}
+              </div>
+            ) : (
+              <div className="clinical-status-sub">
+                设置 2–16 字代号后即可展示在本周稳健榜
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      let reason = '未通过节律防作弊校验，成绩已留存本地记录';
+      if (result.charCount <= 0) {
+        reason = '本轮未完成有效汉字，未计入周度稳健榜';
+      } else if (result.accuracy < 98) {
+        reason = '准确率未达 98.00% 入榜门槛，成绩已留存本地与云端记录';
+      }
+      return <div className="clinical-status-box">{reason}</div>;
+    }
+    return null;
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="60 秒临床压测报告"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-panel narrow">
+        <div className="modal-head">
+          <div>
+            <div className="board-issue-eyebrow">{issueLabel}</div>
+            <div className="modal-title">60 秒临床压测报告 · {schemeName}</div>
+          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="stat-row">
+            <div className="stat-box">
+              <div className="stat-label">速度 WPM</div>
+              <div className="stat-val tabular-nums">
+                {result.wpm.toFixed(1)}{' '}
+                <span style={{ fontSize: 12, fontWeight: 400 }}>字/分</span>
+              </div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-label">准确率 ACC</div>
+              <div
+                className="stat-val tabular-nums"
+                style={{
+                  color: result.accuracy >= 98 ? 'var(--pine)' : 'var(--vermilion)'
+                }}
+              >
+                {result.accuracy.toFixed(2)}%
+              </div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-label">完成字数</div>
+              <div className="stat-val tabular-nums">
+                {result.charCount}{' '}
+                <span style={{ fontSize: 12, fontWeight: 400 }}>字</span>
+              </div>
+              <div className="stat-sub tabular-nums">错 {result.wrongCount} 次</div>
+            </div>
+          </div>
+
+          <div className="telemetry-strip tabular-nums">
+            <span>MEAN IKI {result.telemetry.mean_iki.toFixed(1)}ms</span>
+            <span>STD {result.telemetry.std_iki.toFixed(1)}ms</span>
+            <span>MIN {result.telemetry.min_iki.toFixed(1)}ms</span>
+            <span>SAMPLES {result.telemetry.sample_count}</span>
+            <span>BLUR {result.telemetry.blur_count}</span>
+          </div>
+
+          {result.wrongChars.length > 0 && (
+            <div>
+              <div className="field-label">本轮出错汉字</div>
+              <div className="chip-wrap">
+                {result.wrongChars.map((ch) => (
+                  <span key={ch} className="word-chip stubborn">
+                    {ch}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isSignedIn && renderSignedInStatus()}
+
+          {needsCallsign && (
+            <form className="inline-callsign-box" onSubmit={handleSaveCallsign}>
+              <label className="field-label" htmlFor="clinical-callsign-input">
+                设置榜单代号（2–16 字），保存后即可上榜
+              </label>
+              <div className="inline-callsign-row">
+                <input
+                  id="clinical-callsign-input"
+                  type="text"
+                  maxLength={16}
+                  className="field-input"
+                  placeholder="输入你的代号（2–16 字）"
+                  value={callsignInput}
+                  onChange={(e) => {
+                    setCallsignInput(e.target.value);
+                    if (callsignError) setCallsignError('');
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="btn-mag primary"
+                  style={{ whiteSpace: 'nowrap' }}
+                  disabled={savingCallsign}
+                >
+                  {savingCallsign ? '保存中...' : '保存并上榜'}
+                </button>
+              </div>
+              {callsignError && (
+                <div style={{ fontSize: 12, color: 'var(--vermilion)' }}>{callsignError}</div>
+              )}
+            </form>
+          )}
+
+          {!isSignedIn && (
+            <div className="guest-nudge-line">
+              <span>本地 60 秒成绩已生成 · 登录后可同步记录并参与每周稳健榜</span>
+              <button type="button" className="link-subtle" onClick={onOpenSync}>
+                登录同步
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="modal-foot">
+          <button type="button" className="btn-mag" onClick={onOpenBoard}>
+            查看周度稳健榜
+          </button>
+          <button type="button" className="btn-mag" onClick={onExitClinical}>
+            返回常规练习
+          </button>
+          <button type="button" className="btn-mag primary" onClick={onRetry}>
+            再来一轮 60s
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

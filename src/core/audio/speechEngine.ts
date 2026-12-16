@@ -222,7 +222,7 @@ class TeacherAudioEngine {
     try {
       const resp = await fetch(endpointUrl, { signal: controller.signal });
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
-      if (!resp.ok || !ct.includes('audio/')) {
+      if (resp.status === 204 || !resp.ok || !ct.includes('audio/')) {
         this.edgeTtsAvailable = false;
         if (seq === this.playSeq) this.speakViaWebSpeech(text);
         return;
@@ -289,7 +289,12 @@ class TeacherAudioEngine {
       return;
     }
 
-    void this.playViaEdgeTts(text, seq);
+    void this.playViaEdgeTts(text, seq).catch(() => {
+      this.edgeTtsAvailable = false;
+      if (seq === this.playSeq) {
+        this.speakViaWebSpeech(text);
+      }
+    });
   }
 }
 

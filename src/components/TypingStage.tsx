@@ -23,6 +23,7 @@ interface TypingStageProps {
   diagFeedback: DiagFeedback | null;
   imeWarning: string;
   schemeName: string;
+  isClinicalMode?: boolean;
 }
 
 export const TypingStage: React.FC<TypingStageProps> = ({
@@ -37,15 +38,19 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   shakeNonce,
   diagFeedback,
   imeWarning,
-  schemeName
+  schemeName,
+  isClinicalMode = false
 }) => {
   const activeRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     if (activeRef.current && typeof activeRef.current.scrollIntoView === 'function') {
-      activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      activeRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: isClinicalMode ? 'center' : 'nearest'
+      });
     }
-  }, [cursorIdx]);
+  }, [cursorIdx, isClinicalMode]);
 
   return (
     <main className="stage-wrapper">
@@ -60,7 +65,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       </div>
 
       <div
-        className="typing-stage"
+        className={`typing-stage ${isClinicalMode ? 'clinical-stage' : ''}`}
         tabIndex={0}
         aria-label="双拼练习区，请切换至英文输入法直接敲击键盘"
       >

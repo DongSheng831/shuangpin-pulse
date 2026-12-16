@@ -1,0 +1,367 @@
+import { PRESET_CORPUS, type ArticleItem } from '../corpus/presets';
+import type { SchemeId } from '../schemes/types';
+import { getSupabaseClient, isSupabaseConfigured } from '../sync/supabaseClient';
+
+export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
+
+export interface ClinicalTelemetry {
+  mean_iki: number;
+  std_iki: number;
+  min_iki: number;
+  sample_count: number;
+  blur_count: number;
+}
+
+export interface LeaderboardProfile {
+  user_id: string;
+  callsign: string;
+  preferred_scheme: DbSchemeId;
+  show_on_board: boolean;
+  updated_at: string;
+}
+
+export interface WeeklyBoardEntry {
+  rank_no: number;
+  callsign: string;
+  scheme: DbSchemeId;
+  week_key: string;
+  wpm: number;
+  accuracy: number;
+  submitted_at: string;
+}
+
+export interface ClinicalSubmitResult {
+  ok: boolean;
+  status?: string;
+  eligible?: boolean;
+  error?: string;
+}
+
+export interface ClinicalRunSummary {
+  schemeId: SchemeId;
+  weekKey: string;
+  wpm: number;
+  accuracy: number;
+  charCount: number;
+  correctCount: number;
+  wrongCount: number;
+  wrongChars: string[];
+  telemetry: ClinicalTelemetry;
+  finishedAt: number;
+}
+
+const SCHEME_TO_DB: Record<SchemeId, DbSchemeId> = {
+  zrm: 'ziranma',
+  xiaohe: 'xiaohe',
+  ms: 'ms',
+  sogou: 'sougou',
+  abc: 'abc'
+};
+
+const DB_TO_SCHEME: Record<DbSchemeId, SchemeId> = {
+  ziranma: 'zrm',
+  xiaohe: 'xiaohe',
+  ms: 'ms',
+  sougou: 'sogou',
+  abc: 'abc'
+};
+
+const SCHEME_HEADER_NAME: Record<SchemeId, string> = {
+  zrm: 'ZIRANMA',
+  xiaohe: 'XIAOHE',
+  ms: 'MS',
+  sogou: 'SOGOU',
+  abc: 'ABC'
+};
+
+export function toDbScheme(schemeId: SchemeId): DbSchemeId {
+  return SCHEME_TO_DB[schemeId] || 'ziranma';
+}
+
+export function fromDbScheme(dbScheme: DbSchemeId): SchemeId {
+  return DB_TO_SCHEME[dbScheme] || 'zrm';
+}
+
+export function formatSchemeHeaderName(schemeId: SchemeId): string {
+  return SCHEME_HEADER_NAME[schemeId] || 'ZIRANMA';
+}
+
+/**
+ * Computes ISO week key in Asia/Shanghai (UTC+8) matching Postgres:
+ * `to_char(now() at time zone 'Asia/Shanghai', 'IYYY-"W"IW')`.
+ */
+export function getCurrentShanghaiWeekKey(now: Date = new Date()): string {
+  const shanghaiMs = now.getTime() + 8 * 3600 * 1000;
+  const d = new Date(shanghaiMs);
+  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+  const isoYear = target.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const weekNo = Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function formatIssueLabel(weekKey: string, schemeId: SchemeId): string {
+  return `ISSUE ${weekKey.replace('-', '·')} / ${formatSchemeHeaderName(schemeId)}`;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function computeIkiTelemetry(
+  intervalsMs: number[],
+  blurCount: number
+): ClinicalTelemetry {
+  const cleanBlur = Math.max(0, Math.floor(blurCount));
+  if (intervalsMs.length === 0) {
+    return {
+      mean_iki: 0,
+      std_iki: 0,
+      min_iki: 0,
+      sample_count: 0,
+      blur_count: cleanBlur
+    };
+  }
+
+  let sum = 0;
+  let min = Infinity;
+  for (const val of intervalsMs) {
+    sum += val;
+    if (val < min) min = val;
+  }
+  const mean = sum / intervalsMs.length;
+
+  let sqDiffSum = 0;
+  for (const val of intervalsMs) {
+    const diff = val - mean;
+    sqDiffSum += diff * diff;
+  }
+  const std = Math.sqrt(sqDiffSum / intervalsMs.length);
+
+  return {
+    mean_iki: round2(mean),
+    std_iki: round2(std),
+    min_iki: round2(min),
+    sample_count: intervalsMs.length,
+    blur_count: cleanBlur
+  };
+}
+
+export function validateCallsign(raw: string): {
+  ok: boolean;
+  value: string;
+  error?: string;
+} {
+  const trimmed = raw.trim();
+  const len = Array.from(trimmed).length;
+  if (len < 2 || len > 16) {
+    return {
+      ok: false,
+      value: trimmed,
+      error: '代号长度需为 2–16 个字符'
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function buildClinicalPassage(): ArticleItem {
+  const pool = Object.values(PRESET_CORPUS).flat();
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const selected = shuffled.slice(0, Math.min(10, shuffled.length));
+  return {
+    title: '60 秒临床压测 · 全域稳健基准',
+    focus: '首键触发 60 秒倒计时 · 准确率 ≥ 98.00% 计入本周稳健榜',
+    text: selected.map((item) => item.text).join('')
+  };
+}
+
+export async function startClinicalSession(
+  schemeId: SchemeId
+): Promise<{ ok: boolean; sessionId?: string; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client.rpc('start_clinical_session', {
+      p_scheme: toDbScheme(schemeId)
+    });
+    if (error || typeof data !== 'string') {
+      return { ok: false, error: error?.message || '无法启动云端压测会话' };
+    }
+    return { ok: true, sessionId: data };
+  } catch {
+    return { ok: false, error: '启动云端压测失败，请检查网络连接' };
+  }
+}
+
+export async function submitClinicalSession(args: {
+  sessionId: string;
+  wpm: number;
+  accuracy: number;
+  charCount: number;
+  telemetry: ClinicalTelemetry;
+}): Promise<ClinicalSubmitResult> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client.rpc('submit_clinical_session', {
+      p_session_id: args.sessionId,
+      p_wpm: args.wpm,
+      p_accuracy: args.accuracy,
+      p_char_count: args.charCount,
+      p_telemetry: args.telemetry
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    const payload = (data || {}) as { status?: string; eligible?: boolean };
+    return {
+      ok: true,
+      status: payload.status || 'recorded',
+      eligible: Boolean(payload.eligible)
+    };
+  } catch {
+    return { ok: false, error: '提交成绩失败，本地成绩已保留' };
+  }
+}
+
+export async function fetchLeaderboardProfile(
+  userId: string
+): Promise<{ ok: boolean; profile: LeaderboardProfile | null; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, profile: null, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client
+      .from('leaderboard_profiles')
+      .select('user_id, callsign, preferred_scheme, show_on_board, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      return { ok: false, profile: null, error: error.message };
+    }
+    return { ok: true, profile: (data as LeaderboardProfile | null) ?? null };
+  } catch {
+    return { ok: false, profile: null, error: '读取榜单档案失败' };
+  }
+}
+
+export async function upsertLeaderboardCallsign(args: {
+  userId: string;
+  callsign: string;
+  schemeId: SchemeId;
+  showOnBoard?: boolean;
+}): Promise<{ ok: boolean; profile?: LeaderboardProfile; error?: string }> {
+  const validated = validateCallsign(args.callsign);
+  if (!validated.ok) {
+    return { ok: false, error: validated.error };
+  }
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client
+      .from('leaderboard_profiles')
+      .upsert(
+        {
+          user_id: args.userId,
+          callsign: validated.value,
+          preferred_scheme: toDbScheme(args.schemeId),
+          show_on_board: args.showOnBoard ?? true,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'user_id' }
+      )
+      .select('user_id, callsign, preferred_scheme, show_on_board, updated_at')
+      .single();
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true, profile: data as LeaderboardProfile };
+  } catch {
+    return { ok: false, error: '保存榜单代号失败，请检查网络连接' };
+  }
+}
+
+export async function updateShowOnBoard(
+  userId: string,
+  showOnBoard: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { error } = await client
+      .from('leaderboard_profiles')
+      .update({
+        show_on_board: showOnBoard,
+        updated_at: new Date().toISOString()
+      })
+      .eq('user_id', userId);
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: '更新上榜可见性失败' };
+  }
+}
+
+export async function fetchWeeklySteadinessBoard(
+  schemeId: SchemeId,
+  weekKey: string
+): Promise<{
+  ok: boolean;
+  entries: WeeklyBoardEntry[];
+  configured: boolean;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, entries: [], configured: false };
+  }
+  try {
+    const { data, error } = await client
+      .from('v_weekly_steadiness_board')
+      .select('rank_no, callsign, scheme, week_key, wpm, accuracy, submitted_at')
+      .eq('scheme', toDbScheme(schemeId))
+      .eq('week_key', weekKey)
+      .order('rank_no', { ascending: true })
+      .limit(50);
+
+    if (error) {
+      return { ok: false, entries: [], configured: true, error: error.message };
+    }
+
+    const entries: WeeklyBoardEntry[] = (data || []).map((row) => ({
+      rank_no: Number(row.rank_no),
+      callsign: String(row.callsign),
+      scheme: row.scheme as DbSchemeId,
+      week_key: String(row.week_key),
+      wpm: Number(row.wpm),
+      accuracy: Number(row.accuracy),
+      submitted_at: String(row.submitted_at)
+    }));
+
+    return { ok: true, entries, configured: true };
+  } catch {
+    return {
+      ok: false,
+      entries: [],
+      configured: true,
+      error: '读取周度稳健榜失败，请稍后重试'
+    };
+  }
+}

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { SoundMode } from '../core/audio/keySound';
+import { SOUND_MODE_LABEL, type SoundMode } from '../core/audio/keySound';
 import type { HintMode } from './TypingStage';
 
 interface SegmentedDockProps {
@@ -16,12 +16,6 @@ const HINT_LABEL: Record<HintMode, string> = {
   hidden: '提示: 关',
   current: '提示: 当前字',
   all: '提示: 全显'
-};
-
-const SOUND_LABEL: Record<SoundMode, string> = {
-  mahjong: '麻将音',
-  tactile: '段落音',
-  mute: '静音'
 };
 
 export const SegmentedDock: React.FC<SegmentedDockProps> = ({
@@ -68,14 +62,14 @@ export const SegmentedDock: React.FC<SegmentedDockProps> = ({
           type="button"
           className={`seg-btn ${soundMode !== 'mute' ? 'active' : ''}`}
           onClick={onCycleSound}
-          title="切换键盘敲击音效"
+          title="切换键盘敲击音效（麻将音 / 段落音 / 青轴 / 打字机 / 静音）"
         >
           <svg className="ico" viewBox="0 0 24 24">
             <path d="M9 18V5l12-2v13" />
             <circle cx="6" cy="18" r="3" />
             <circle cx="18" cy="16" r="3" />
           </svg>
-          <span>{SOUND_LABEL[soundMode]}</span>
+          <span>{SOUND_MODE_LABEL[soundMode]}</span>
           <kbd>Alt+S</kbd>
         </button>
 

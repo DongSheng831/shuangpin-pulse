@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AiSettingsModal } from './components/AiSettingsModal';
+import { ArticleCatalogPopover } from './components/ArticleCatalogPopover';
 import { ClassroomModal } from './components/ClassroomModal';
 import { ClinicalCountdownBanner } from './components/ClinicalCountdownBanner';
 import {
@@ -35,14 +36,28 @@ import {
   type ByokConfig,
   type TrainingResult
 } from './core/ai/types';
-import { playKeySound, type SoundMode } from './core/audio/keySound';
+import {
+  normalizeSoundMode,
+  playCompletionChime,
+  playKeySound,
+  SOUND_MODE_ORDER,
+  type SoundMode
+} from './core/audio/keySound';
 import { teacherAudio } from './core/audio/speechEngine';
 import {
   formatFocusForScheme,
+  getArticleTopicLabel,
   PRESET_CORPUS,
   type ArticleItem,
   type CampCategory
 } from './core/corpus/presets';
+import {
+  loadRecentArticleHistory,
+  markArticleVisited,
+  pickNextArticle,
+  saveRecentArticleHistory,
+  type RecentArticleHistory
+} from './core/corpus/shuffleQueue';
 import {
   diagnoseError,
   PHONETIC_DIMS,
@@ -90,7 +105,7 @@ function loadPrefs(): LocalPrefs {
       return {
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         schemeId: parsed.schemeId || 'zrm',
-        soundMode: parsed.soundMode || 'mahjong',
+        soundMode: normalizeSoundMode(parsed.soundMode),
         hintMode: parsed.hintMode || 'hidden',
         hasSelectedScheme: Boolean(parsed.hasSelectedScheme)
       };
@@ -144,18 +159,23 @@ export default function App() {
   const [weeklyBoardOpen, setWeeklyBoardOpen] = useState(false);
   const [leaderboardProfile, setLeaderboardProfile] = useState<LeaderboardProfile | null>(null);
   const [leaderboardProfileLoaded, setLeaderboardProfileLoaded] = useState(false);
-  const [articleIndex, setArticleIndex] = useState(0);
+  const recentHistoryRef = useRef<RecentArticleHistory>(loadRecentArticleHistory());
+  const [currentPresetArticle, setCurrentPresetArticle] = useState<ArticleItem>(() => {
+    const { article, nextRecentIds } = pickNextArticle('mixed', {
+      recentIds: recentHistoryRef.current.mixed
+    });
+    recentHistoryRef.current.mixed = nextRecentIds;
+    saveRecentArticleHistory(recentHistoryRef.current);
+    return article;
+  });
+  const [recentMixedIds, setRecentMixedIds] = useState<string[]>(
+    () => recentHistoryRef.current.mixed
+  );
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogAnchorRef = useRef<HTMLDivElement | null>(null);
   const [customArticle, setCustomArticle] = useState<ArticleItem | null>(null);
   const [coachBanner, setCoachBanner] = useState<TrainingResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
-
-  const historyIdxRef = useRef<Record<CampCategory, number>>({
-    mixed: 0,
-    nasal: -1,
-    retroflex: -1,
-    nlfh: -1,
-    scheme_keys: -1
-  });
 
   const scheme = useMemo(() => getScheme(prefs.schemeId), [prefs.schemeId]);
 
@@ -164,9 +184,8 @@ export default function App() {
       return clinicalPassage || buildClinicalPassage();
     }
     if (customArticle) return customArticle;
-    const list = PRESET_CORPUS[currentCategory] || PRESET_CORPUS.mixed;
-    return list[articleIndex % list.length];
-  }, [articleIndex, clinicalPassage, currentCategory, customArticle, practiceMode]);
+    return currentPresetArticle;
+  }, [clinicalPassage, currentPresetArticle, customArticle, practiceMode]);
 
   const tokens = useMemo(
     () => parseTextToTokens(currentArticle.text, scheme),
@@ -213,6 +232,7 @@ export default function App() {
     reportOpen ||
     clinicalResultOpen ||
     weeklyBoardOpen ||
+    catalogOpen ||
     profileOpen ||
     memoryOpen ||
     classroomOpen ||
@@ -396,6 +416,7 @@ export default function App() {
       setDiagFeedback(null);
       setGuideKeys([]);
       setImeWarning('');
+      setCatalogOpen(false);
       setReportOpen(false);
       lastWrongCharRef.current = '';
       sessionStartRef.current = 0;
@@ -415,17 +436,42 @@ export default function App() {
 
   const loadCategory = useCallback(
     (cat: CampCategory) => {
-      const list = PRESET_CORPUS[cat] || PRESET_CORPUS.mixed;
-      const prev = historyIdxRef.current[cat] ?? -1;
-      const nextIdx = (prev + 1) % list.length;
-      historyIdxRef.current[cat] = nextIdx;
+      const { article, nextRecentIds } = pickNextArticle(cat, {
+        currentId: currentPresetArticle.id,
+        currentTopic: currentPresetArticle.topic,
+        recentIds: recentHistoryRef.current[cat] || []
+      });
+      recentHistoryRef.current[cat] = nextRecentIds;
+      saveRecentArticleHistory(recentHistoryRef.current);
+      if (cat === 'mixed') {
+        setRecentMixedIds(nextRecentIds);
+      }
+
       setPracticeMode('practice');
       setCustomArticle(null);
       setCoachBanner(null);
       setCurrentCategory(cat);
-      setArticleIndex(nextIdx);
-      const nextTokens = parseTextToTokens(list[nextIdx].text, scheme);
+      setCurrentPresetArticle(article);
+      const nextTokens = parseTextToTokens(article.text, scheme);
       resetTypingState(nextTokens);
+    },
+    [currentPresetArticle.id, currentPresetArticle.topic, resetTypingState, scheme]
+  );
+
+  const handleSelectMixedArticle = useCallback(
+    (article: ArticleItem) => {
+      const nextRecent = markArticleVisited(recentHistoryRef.current.mixed, article.id);
+      recentHistoryRef.current.mixed = nextRecent;
+      saveRecentArticleHistory(recentHistoryRef.current);
+      setRecentMixedIds(nextRecent);
+
+      setPracticeMode('practice');
+      setCustomArticle(null);
+      setCoachBanner(null);
+      setCurrentCategory('mixed');
+      setCurrentPresetArticle(article);
+      setCatalogOpen(false);
+      resetTypingState(parseTextToTokens(article.text, scheme));
     },
     [resetTypingState, scheme]
   );
@@ -447,10 +493,8 @@ export default function App() {
 
   const exitClinicalMode = useCallback(() => {
     setPracticeMode('practice');
-    const list = PRESET_CORPUS[currentCategory] || PRESET_CORPUS.mixed;
-    const art = list[articleIndex % list.length];
-    resetTypingState(parseTextToTokens(art.text, scheme));
-  }, [articleIndex, currentCategory, resetTypingState, scheme]);
+    resetTypingState(parseTextToTokens(currentPresetArticle.text, scheme));
+  }, [currentPresetArticle.text, resetTypingState, scheme]);
 
   const handleSelectScheme = useCallback(
     (id: SchemeId) => {
@@ -485,6 +529,9 @@ export default function App() {
 
       const result = response.result;
       const nextArticle: ArticleItem = {
+        id: `ai-${Date.now()}`,
+        topic: 'tech',
+        topicLabel: '靶向特训',
         title: result.title,
         focus: result.focus,
         text: result.text
@@ -570,7 +617,7 @@ export default function App() {
 
       const nextBuffer = inputBuffer + key;
       if (nextBuffer.length === 1) {
-        playKeySound(prefs.soundMode, false);
+        playKeySound(prefs.soundMode, 'initial');
         setInputBuffer(nextBuffer);
         return;
       }
@@ -581,7 +628,7 @@ export default function App() {
       const now = Date.now();
 
       if (matched) {
-        playKeySound(prefs.soundMode, false);
+        playKeySound(prefs.soundMode, 'final');
         teacherAudio.stop();
 
         const wasWrongBefore = wrongIndices.has(cursorIdx);
@@ -705,12 +752,13 @@ export default function App() {
         wordStartRef.current = performance.now();
 
         if (finished) {
+          playCompletionChime(prefs.soundMode);
           setIsSessionFinished(true);
           triggerZen(false);
           setReportOpen(true);
         }
       } else {
-        playKeySound(prefs.soundMode, true);
+        playKeySound(prefs.soundMode, 'error');
         setWrongIndices((prev) => new Set(prev).add(cursorIdx));
 
         const diag = diagnoseError(target, typedCode, scheme);
@@ -846,10 +894,10 @@ export default function App() {
   }, []);
 
   const cycleSoundMode = useCallback(() => {
-    const order: SoundMode[] = ['mahjong', 'tactile', 'mute'];
     setPrefs((p) => {
-      const next = order[(order.indexOf(p.soundMode) + 1) % order.length];
-      if (next !== 'mute') playKeySound(next, false);
+      const idx = SOUND_MODE_ORDER.indexOf(p.soundMode);
+      const next = SOUND_MODE_ORDER[(idx + 1) % SOUND_MODE_ORDER.length];
+      if (next !== 'mute') playKeySound(next, 'final');
       return { ...p, soundMode: next };
     });
   }, []);
@@ -871,6 +919,7 @@ export default function App() {
     setIsSessionFinished(true);
     triggerZen(false);
     teacherAudio.stop();
+    playCompletionChime(prefs.soundMode);
 
     const stats = clinicalStatsRef.current;
     const totalTried = stats.correct + stats.wrong;
@@ -993,7 +1042,7 @@ export default function App() {
         error: submitRes.error || '云端校验提交失败'
       });
     }
-  }, [authState.user, scheme.id, triggerZen]);
+  }, [authState.user, prefs.soundMode, scheme.id, triggerZen]);
 
   useEffect(() => {
     if (practiceMode !== 'clinical' || clinicalPhase !== 'running') return;
@@ -1019,12 +1068,27 @@ export default function App() {
   }, [clinicalPhase, practiceMode]);
 
   useEffect(() => {
+    if (!catalogOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        catalogAnchorRef.current &&
+        !catalogAnchorRef.current.contains(e.target as Node)
+      ) {
+        setCatalogOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    return () => window.removeEventListener('mousedown', onMouseDown);
+  }, [catalogOpen]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (anyModalOpen) {
         if (e.key === 'Escape' && !showOnboarding) {
           setReportOpen(false);
           setClinicalResultOpen(false);
           setWeeklyBoardOpen(false);
+          setCatalogOpen(false);
           setProfileOpen(false);
           setMemoryOpen(false);
           setClassroomOpen(false);
@@ -1232,7 +1296,47 @@ export default function App() {
 
       <div className="sub-header">
         <div className="article-meta">
-          <span className="article-title">{currentArticle.title}</span>
+          {practiceMode === 'practice' && !customArticle && currentCategory === 'mixed' ? (
+            <div ref={catalogAnchorRef} className="article-catalog-anchor">
+              <button
+                type="button"
+                className="article-catalog-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={catalogOpen}
+                onClick={() => setCatalogOpen((prev) => !prev)}
+                title="点击打开综合摸底文章目录"
+              >
+                <span className="article-topic-tag">
+                  {getArticleTopicLabel(currentArticle)}
+                </span>
+                <span className="article-title-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="article-title">{currentArticle.title}</span>
+                <span className="nav-caret" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+              <ArticleCatalogPopover
+                open={catalogOpen}
+                articles={PRESET_CORPUS.mixed}
+                currentArticleId={currentArticle.id}
+                visitedIds={recentMixedIds}
+                onSelectArticle={handleSelectMixedArticle}
+                onClose={() => setCatalogOpen(false)}
+              />
+            </div>
+          ) : (
+            <>
+              <span className="article-topic-tag">
+                {getArticleTopicLabel(currentArticle)}
+              </span>
+              <span className="article-title-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="article-title">{currentArticle.title}</span>
+            </>
+          )}
           <span className="article-focus">
             {practiceMode === 'clinical' || customArticle
               ? currentArticle.focus
@@ -1490,6 +1594,9 @@ export default function App() {
         }}
         onLoadCustomText={(text) => {
           const item: ArticleItem = {
+            id: `custom-${Date.now()}`,
+            topic: 'tech',
+            topicLabel: '自定义导入',
             title: '自定义导入特训',
             focus: `本地确定性${scheme.name}解析`,
             text

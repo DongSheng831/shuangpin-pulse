@@ -360,9 +360,25 @@ svg.ico {
 
 .article-meta {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.article-topic-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+}
+
+.article-title-sep {
+  color: var(--ink-muted);
+  font-weight: 600;
 }
 
 .article-title {
@@ -2401,4 +2417,196 @@ svg.ico {
   .chrono-flank-left {
     align-items: center;
   }
+}
+
+/* ==========================================================================
+   11. 综合摸底 · 杂志目录式选篇浮层 (Article Catalog Popover)
+   ========================================================================== */
+.article-catalog-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.article-catalog-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 4px;
+  margin: -3px 0 -3px -4px;
+  border-radius: 1px;
+  transition: background-color 0.14s ease;
+}
+
+.article-catalog-trigger:hover,
+.article-catalog-trigger[aria-expanded='true'] {
+  background: var(--bg-surface);
+}
+
+.catalog-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(460px, calc(100vw - 36px));
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 1px;
+  box-shadow: var(--shadow-modal);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.catalog-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.catalog-head-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.catalog-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.catalog-head-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.catalog-close-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.catalog-close-btn:hover {
+  color: var(--ink-primary);
+}
+
+.catalog-filter-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line-hair);
+  background: var(--bg-paper);
+  overflow-x: auto;
+}
+
+.catalog-filter-tab {
+  padding: 8px 0;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.catalog-filter-tab:hover {
+  color: var(--ink-primary);
+}
+
+.catalog-filter-tab.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+  border-bottom-color: var(--ink-primary);
+}
+
+.catalog-list {
+  max-height: 310px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.catalog-row {
+  width: 100%;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line-hair);
+  border-left: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  background: var(--bg-elevated);
+}
+
+.catalog-row:last-child {
+  border-bottom: none;
+}
+
+.catalog-row:hover {
+  background: var(--bg-surface);
+}
+
+.catalog-row.active {
+  background: var(--bg-surface);
+  border-left-color: var(--ink-primary);
+}
+
+.catalog-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.catalog-row-topic {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  padding: 1px 5px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-paper);
+  flex-shrink: 0;
+}
+
+.catalog-row-title {
+  font-size: 13px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.catalog-row.active .catalog-row-title {
+  font-weight: 600;
+}
+
+.catalog-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.catalog-visited-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+
+.catalog-char-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
 }

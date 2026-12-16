@@ -1,4 +1,9 @@
-import { PRESET_CORPUS, type ArticleItem } from '../corpus/presets';
+import type { ArticleItem } from '../corpus/presets';
+import {
+  loadRecentClinicalLeads,
+  pickMultiTopicClinicalArticles,
+  saveRecentClinicalLeads
+} from '../corpus/shuffleQueue';
 import type { SchemeId } from '../schemes/types';
 import { getSupabaseClient, isSupabaseConfigured } from '../sync/supabaseClient';
 
@@ -168,18 +173,26 @@ export function validateCallsign(raw: string): {
   return { ok: true, value: trimmed };
 }
 
+let inMemoryRecentClinicalLeads: string[] = [];
+
 export function buildClinicalPassage(): ArticleItem {
-  const pool = Object.values(PRESET_CORPUS).flat();
-  const shuffled = [...pool];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  const selected = shuffled.slice(0, Math.min(10, shuffled.length));
+  const storedLeads = loadRecentClinicalLeads();
+  const recentLeads =
+    storedLeads.length > 0 ? storedLeads : inMemoryRecentClinicalLeads;
+  const { articles, nextRecentLeadIds } = pickMultiTopicClinicalArticles(
+    10,
+    recentLeads
+  );
+  inMemoryRecentClinicalLeads = nextRecentLeadIds;
+  saveRecentClinicalLeads(nextRecentLeadIds);
+
   return {
-    title: '60 秒临床压测 · 全域稳健基准',
+    id: `clinical-${articles[0]?.id || Date.now()}`,
+    topic: articles[0]?.topic || 'tech',
+    topicLabel: '60s 压测',
+    title: '全域稳健基准',
     focus: `首键触发 60 秒倒计时 · 准确率 ≥ ${BOARD_MIN_ACCURACY.toFixed(2)}% 计入本周稳健榜`,
-    text: selected.map((item) => item.text).join('')
+    text: articles.map((item) => item.text).join('')
   };
 }
 

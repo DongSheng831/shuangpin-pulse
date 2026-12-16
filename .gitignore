@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build & TypeScript cache
+dist/
+*.tsbuildinfo
+
+# Environment & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+*.local
+
+# Deploy & OS artifacts
+.vercel
+.wrangler
+.DS_Store
+Thumbs.db
+npm-debug.log*

@@ -1,0 +1,1151 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AiSettingsModal } from './components/AiSettingsModal';
+import { ClassroomModal } from './components/ClassroomModal';
+import { LeadKeyboard } from './components/LeadKeyboard';
+import { Masthead } from './components/Masthead';
+import { MemoryModal } from './components/MemoryModal';
+import { MistakeModal } from './components/MistakeModal';
+import { OnboardingModal } from './components/OnboardingModal';
+import { ProfileModal } from './components/ProfileModal';
+import { ReportCardModal } from './components/ReportCardModal';
+import { SegmentedDock } from './components/SegmentedDock';
+import { SessionReportModal, type CharTiming } from './components/SessionReportModal';
+import { SyncModal } from './components/SyncModal';
+import { TypingStage, type DiagFeedback, type HintMode } from './components/TypingStage';
+import { generateTargetedTraining } from './core/ai/router';
+import {
+  loadByokConfig,
+  saveByokConfig,
+  type ByokConfig,
+  type TrainingResult
+} from './core/ai/types';
+import { playKeySound, type SoundMode } from './core/audio/keySound';
+import { teacherAudio } from './core/audio/speechEngine';
+import {
+  formatFocusForScheme,
+  PRESET_CORPUS,
+  type ArticleItem,
+  type CampCategory
+} from './core/corpus/presets';
+import {
+  diagnoseError,
+  PHONETIC_DIMS,
+  type MotorDimKey,
+  type PhoneticDimKey
+} from './core/diagnosis/diagnoser';
+import {
+  createDefaultArchive,
+  createEmptyMotorStats,
+  getCombinedDiagStats,
+  getTodayStr,
+  loadArchive,
+  parseImportedArchiveJson,
+  rebuildDailyHistoryFromSessions,
+  saveArchive
+} from './core/memory/db';
+import { updateCharMemoryOnResult } from './core/memory/srs';
+import type { SessionLogEntry, UserArchive } from './core/memory/types';
+import { parseTextToTokens } from './core/pinyin/encoder';
+import { getScheme } from './core/schemes/registry';
+import type { SchemeId } from './core/schemes/types';
+import {
+  getInitialAuthState,
+  pullAndMergeArchive,
+  pushArchive,
+  subscribeAuthChange,
+  type SyncAuthState
+} from './core/sync/syncService';
+
+const PREF_KEY = 'shuangpin_pulse_prefs_v1';
+
+interface LocalPrefs {
+  theme: 'light' | 'dark';
+  schemeId: SchemeId;
+  soundMode: SoundMode;
+  hintMode: HintMode;
+  hasSelectedScheme: boolean;
+}
+
+function loadPrefs(): LocalPrefs {
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LocalPrefs>;
+      return {
+        theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        schemeId: parsed.schemeId || 'zrm',
+        soundMode: parsed.soundMode || 'mahjong',
+        hintMode: parsed.hintMode || 'hidden',
+        hasSelectedScheme: Boolean(parsed.hasSelectedScheme)
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {
+    theme: 'light',
+    schemeId: 'zrm',
+    soundMode: 'mahjong',
+    hintMode: 'hidden',
+    hasSelectedScheme: false
+  };
+}
+
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export default function App() {
+  const [prefs, setPrefs] = useState<LocalPrefs>(loadPrefs);
+  const [showOnboarding, setShowOnboarding] = useState(!prefs.hasSelectedScheme);
+
+  const [archive, setArchive] = useState<UserArchive>(createDefaultArchive);
+  const [archiveReady, setArchiveReady] = useState(false);
+  const [byokConfig, setByokConfig] = useState<ByokConfig>(loadByokConfig);
+
+  const [authState, setAuthState] = useState<SyncAuthState>({
+    configured: false,
+    user: null,
+    session: null
+  });
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  const [currentCategory, setCurrentCategory] = useState<CampCategory>('mixed');
+  const [articleIndex, setArticleIndex] = useState(0);
+  const [customArticle, setCustomArticle] = useState<ArticleItem | null>(null);
+  const [coachBanner, setCoachBanner] = useState<TrainingResult | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  const historyIdxRef = useRef<Record<CampCategory, number>>({
+    mixed: 0,
+    nasal: -1,
+    retroflex: -1,
+    nlfh: -1,
+    scheme_keys: -1
+  });
+
+  const scheme = useMemo(() => getScheme(prefs.schemeId), [prefs.schemeId]);
+
+  const currentArticle: ArticleItem = useMemo(() => {
+    if (customArticle) return customArticle;
+    const list = PRESET_CORPUS[currentCategory] || PRESET_CORPUS.mixed;
+    return list[articleIndex % list.length];
+  }, [articleIndex, currentCategory, customArticle]);
+
+  const tokens = useMemo(
+    () => parseTextToTokens(currentArticle.text, scheme),
+    [currentArticle.text, scheme]
+  );
+
+  const findNextHanIdx = useCallback(
+    (from: number, tokenList = tokens) => {
+      let i = from;
+      while (i < tokenList.length && !tokenList[i].isHan) i++;
+      return i;
+    },
+    [tokens]
+  );
+
+  const [cursorIdx, setCursorIdx] = useState(() => findNextHanIdx(0, tokens));
+  const [inputBuffer, setInputBuffer] = useState('');
+  const [isSessionFinished, setIsSessionFinished] = useState(false);
+  const [wrongIndices, setWrongIndices] = useState<Set<number>>(() => new Set());
+  const [altReadingMap, setAltReadingMap] = useState<Map<number, string>>(() => new Map());
+  const [shakeIdx, setShakeIdx] = useState<number | null>(null);
+  const [shakeNonce, setShakeNonce] = useState(0);
+  const [diagFeedback, setDiagFeedback] = useState<DiagFeedback | null>(null);
+  const [imeWarning, setImeWarning] = useState('');
+  const [pressedKeys, setPressedKeys] = useState<Set<string>>(() => new Set());
+  const [guideKeys, setGuideKeys] = useState<string[]>([]);
+  const [zenActive, setZenActive] = useState(false);
+  const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+
+  // Modal states
+  const [reportOpen, setReportOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [classroomOpen, setClassroomOpen] = useState(false);
+  const [mistakeOpen, setMistakeOpen] = useState(false);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [aiSettingsTab, setAiSettingsTab] = useState<'byok' | 'bridge'>('byok');
+  const [aiUnavailableNotice, setAiUnavailableNotice] = useState<string | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
+
+  const anyModalOpen =
+    showOnboarding ||
+    reportOpen ||
+    profileOpen ||
+    memoryOpen ||
+    classroomOpen ||
+    mistakeOpen ||
+    aiSettingsOpen ||
+    syncOpen ||
+    posterOpen;
+
+  const [sessionMetrics, setSessionMetrics] = useState<{
+    correct: number;
+    wrong: number;
+    chars: CharTiming[];
+    wrongChars: string[];
+    wpm: number;
+    acc: number;
+  }>({
+    correct: 0,
+    wrong: 0,
+    chars: [],
+    wrongChars: [],
+    wpm: 0,
+    acc: 100
+  });
+
+  const sessionStartRef = useRef<number>(0);
+  const wordStartRef = useRef<number>(performance.now());
+  const lastWrongCharRef = useRef<string>('');
+  const zenTimerRef = useRef<number | null>(null);
+  const archiveRef = useRef<UserArchive>(archive);
+  archiveRef.current = archive;
+
+  const showToast = useCallback((msg: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, msg }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 2600);
+  }, []);
+
+  // Load IndexedDB archive on mount
+  useEffect(() => {
+    let active = true;
+    void loadArchive().then((loaded) => {
+      if (!active) return;
+      setArchive(loaded);
+      setArchiveReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Debounced IndexedDB persistence
+  useEffect(() => {
+    if (!archiveReady) return;
+    const timer = window.setTimeout(() => {
+      void saveArchive(archive);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [archive, archiveReady]);
+
+  // Initialize Supabase auth & guest-to-cloud silent merge
+  useEffect(() => {
+    if (!archiveReady) return;
+    let unsub = () => {};
+
+    const syncUser = async (state: SyncAuthState) => {
+      setAuthState(state);
+      if (state.user) {
+        setSyncing(true);
+        const res = await pullAndMergeArchive(state.user.id, archiveRef.current);
+        setSyncing(false);
+        if (res.synced) {
+          setArchive(res.archive);
+          setLastSyncedAt(Date.now());
+        }
+      }
+    };
+
+    void getInitialAuthState().then(syncUser);
+    unsub = subscribeAuthChange((nextState) => {
+      void syncUser(nextState);
+    });
+
+    return () => unsub();
+  }, [archiveReady]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', prefs.theme);
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [prefs]);
+
+  const triggerZen = useCallback((active: boolean) => {
+    if (zenTimerRef.current) {
+      window.clearTimeout(zenTimerRef.current);
+      zenTimerRef.current = null;
+    }
+    if (active) {
+      setZenActive(true);
+      zenTimerRef.current = window.setTimeout(() => setZenActive(false), 2600);
+    } else {
+      setZenActive(false);
+    }
+  }, []);
+
+  const resetTypingState = useCallback(
+    (nextTokens = tokens) => {
+      teacherAudio.stop();
+      triggerZen(false);
+      setCursorIdx(findNextHanIdx(0, nextTokens));
+      setInputBuffer('');
+      setIsSessionFinished(false);
+      setWrongIndices(new Set());
+      setAltReadingMap(new Map());
+      setShakeIdx(null);
+      setDiagFeedback(null);
+      setGuideKeys([]);
+      setImeWarning('');
+      setReportOpen(false);
+      lastWrongCharRef.current = '';
+      sessionStartRef.current = 0;
+      wordStartRef.current = performance.now();
+      setSessionMetrics({
+        correct: 0,
+        wrong: 0,
+        chars: [],
+        wrongChars: [],
+        wpm: 0,
+        acc: 100
+      });
+    },
+    [findNextHanIdx, tokens, triggerZen]
+  );
+
+  const loadCategory = useCallback(
+    (cat: CampCategory) => {
+      const list = PRESET_CORPUS[cat] || PRESET_CORPUS.mixed;
+      const prev = historyIdxRef.current[cat] ?? -1;
+      const nextIdx = (prev + 1) % list.length;
+      historyIdxRef.current[cat] = nextIdx;
+      setCustomArticle(null);
+      setCoachBanner(null);
+      setCurrentCategory(cat);
+      setArticleIndex(nextIdx);
+      const nextTokens = parseTextToTokens(list[nextIdx].text, scheme);
+      resetTypingState(nextTokens);
+    },
+    [resetTypingState, scheme]
+  );
+
+  const handleSelectScheme = useCallback(
+    (id: SchemeId) => {
+      const nextScheme = getScheme(id);
+      setPrefs((p) => ({ ...p, schemeId: id, hasSelectedScheme: true }));
+      setShowOnboarding(false);
+      const nextTokens = parseTextToTokens(currentArticle.text, nextScheme);
+      resetTypingState(nextTokens);
+      showToast(`已切换至「${nextScheme.name}」`);
+    },
+    [currentArticle.text, resetTypingState, showToast]
+  );
+
+  const handleRunTargetedTraining = useCallback(async () => {
+    setAiLoading(true);
+    try {
+      const response = await generateTargetedTraining({
+        archive: archiveRef.current,
+        scheme,
+        byokConfig,
+        accessToken: authState.session?.access_token
+      });
+
+      if (!response.ok) {
+        setProfileOpen(false);
+        setReportOpen(false);
+        setAiUnavailableNotice(response.message);
+        setAiSettingsTab('byok');
+        setAiSettingsOpen(true);
+        return;
+      }
+
+      const result = response.result;
+      const nextArticle: ArticleItem = {
+        title: result.title,
+        focus: result.focus,
+        text: result.text
+      };
+
+      setAiUnavailableNotice(null);
+      setCustomArticle(nextArticle);
+      setCoachBanner(result);
+
+      if (result.comment) {
+        const today = getTodayStr();
+        setArchive((prev) => ({
+          ...prev,
+          updatedAt: Date.now(),
+          aiMemos: [
+            { date: today, text: result.comment },
+            ...prev.aiMemos
+          ].slice(0, 30)
+        }));
+      }
+
+      const nextTokens = parseTextToTokens(nextArticle.text, scheme);
+      resetTypingState(nextTokens);
+      setProfileOpen(false);
+      setReportOpen(false);
+
+      if (result.source === 'byok') {
+        showToast('已由你的专属 AI Key 生成靶向短文');
+      } else {
+        showToast(
+          typeof result.remainingQuota === 'number'
+            ? `AI 靶向特训已载入（今日免费剩余 ${result.remainingQuota} 次）`
+            : 'AI 靶向特训已载入'
+        );
+      }
+    } finally {
+      setAiLoading(false);
+    }
+  }, [authState.session?.access_token, byokConfig, resetTypingState, scheme, showToast]);
+
+  const flashKey = useCallback((k: string) => {
+    setPressedKeys((prev) => new Set(prev).add(k));
+    window.setTimeout(() => {
+      setPressedKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(k);
+        return next;
+      });
+    }, 120);
+  }, []);
+
+  const handleLetterKey = useCallback(
+    (key: string) => {
+      if (isSessionFinished || cursorIdx >= tokens.length) return;
+      const target = tokens[cursorIdx];
+      if (!target || !target.isHan) return;
+
+      if (sessionStartRef.current === 0) {
+        sessionStartRef.current = performance.now();
+      }
+      triggerZen(true);
+      flashKey(key);
+      setImeWarning('');
+
+      const nextBuffer = inputBuffer + key;
+      if (nextBuffer.length === 1) {
+        playKeySound(prefs.soundMode, false);
+        setInputBuffer(nextBuffer);
+        return;
+      }
+
+      const typedCode = nextBuffer.slice(0, 2);
+      const elapsedMs = Math.round(performance.now() - wordStartRef.current);
+      const matched = target.validReadings.find((r) => r.code === typedCode);
+      const now = Date.now();
+
+      if (matched) {
+        playKeySound(prefs.soundMode, false);
+        teacherAudio.stop();
+
+        const wasWrongBefore = wrongIndices.has(cursorIdx);
+        const nextCorrect = sessionMetrics.correct + (wasWrongBefore ? 0 : 1);
+        const nextChars = [
+          ...sessionMetrics.chars,
+          { char: target.char, code: matched.code, ms: elapsedMs }
+        ];
+        const totalTried = nextCorrect + sessionMetrics.wrong;
+        const acc =
+          totalTried > 0 ? Math.round((nextCorrect / totalTried) * 100) : 100;
+        const mins = Math.max(
+          (performance.now() - sessionStartRef.current) / 60000,
+          0.02
+        );
+        const wpm = Math.round(nextChars.length / mins);
+
+        setSessionMetrics((prev) => ({
+          ...prev,
+          correct: nextCorrect,
+          chars: nextChars,
+          acc,
+          wpm
+        }));
+
+        const nextIdx = findNextHanIdx(cursorIdx + 1);
+        const finished = nextIdx >= tokens.length;
+
+        setArchive((prev) => {
+          const schemeStats = { ...(prev.keyStatsByScheme[scheme.id] || {}) };
+          for (const chKey of [typedCode[0], typedCode[1]]) {
+            const old = schemeStats[chKey] || {
+              ok: 0,
+              err: 0,
+              totalMs: 0,
+              count: 0
+            };
+            schemeStats[chKey] = {
+              ok: old.ok + 1,
+              err: old.err,
+              totalMs: old.totalMs + Math.min(elapsedMs * 0.5, 4000),
+              count: old.count + 1
+            };
+          }
+
+          const nextCharMemory = { ...prev.charMemory };
+          if (!wasWrongBefore) {
+            nextCharMemory[target.char] = updateCharMemoryOnResult(
+              prev.charMemory[target.char],
+              {
+                isOk: true,
+                tonePy: target.tonePinyin || target.pinyin,
+                code: target.code,
+                now
+              }
+            );
+          }
+
+          let nextSessionLogs = prev.sessionLogs;
+          let nextDailyHistory = prev.dailyHistory;
+
+          if (finished) {
+            const logEntry: SessionLogEntry = {
+              sessionId: createSessionId(),
+              date: getTodayStr(new Date(now)),
+              schemeId: scheme.id,
+              chars: nextChars.length,
+              correct: nextCorrect,
+              wrong: sessionMetrics.wrong,
+              wpm,
+              finishedAt: now
+            };
+            nextSessionLogs = [logEntry, ...prev.sessionLogs].slice(0, 500);
+            nextDailyHistory = rebuildDailyHistoryFromSessions(
+              nextSessionLogs,
+              prev.dailyHistory
+            );
+          }
+
+          const updated: UserArchive = {
+            ...prev,
+            updatedAt: now,
+            keyStatsByScheme: {
+              ...prev.keyStatsByScheme,
+              [scheme.id]: schemeStats
+            },
+            charMemory: nextCharMemory,
+            sessionLogs: nextSessionLogs,
+            dailyHistory: nextDailyHistory
+          };
+
+          if (finished && authState.user) {
+            void pushArchive(authState.user.id, updated).then((ok) => {
+              if (ok) setLastSyncedAt(Date.now());
+            });
+          }
+
+          return updated;
+        });
+
+        if (matched.code !== target.code) {
+          setAltReadingMap((prev) => new Map(prev).set(cursorIdx, matched.tonePy));
+          setDiagFeedback({
+            badge: '多音字通融',
+            badgeClass: 'badge-habit',
+            title: `${target.char} · 按「${matched.tonePy}」通过`,
+            tip: `本句语境推荐读「${target.tonePinyin || target.pinyin}」[${target.code.toUpperCase()}]`
+          });
+        } else {
+          setDiagFeedback(null);
+        }
+
+        setGuideKeys([]);
+        setInputBuffer('');
+        setCursorIdx(nextIdx);
+        wordStartRef.current = performance.now();
+
+        if (finished) {
+          setIsSessionFinished(true);
+          triggerZen(false);
+          setReportOpen(true);
+        }
+      } else {
+        playKeySound(prefs.soundMode, true);
+        setWrongIndices((prev) => new Set(prev).add(cursorIdx));
+
+        const diag = diagnoseError(target, typedCode, scheme);
+        setDiagFeedback({
+          badge: diag.badge,
+          badgeClass: diag.badgeClass,
+          title: diag.title,
+          tip: diag.tip
+        });
+
+        const nextWrong = sessionMetrics.wrong + 1;
+        const totalTried = sessionMetrics.correct + nextWrong;
+        const acc =
+          totalTried > 0 ? Math.round((sessionMetrics.correct / totalTried) * 100) : 100;
+
+        setSessionMetrics((prev) => ({
+          ...prev,
+          wrong: nextWrong,
+          acc,
+          wrongChars: prev.wrongChars.includes(target.char)
+            ? prev.wrongChars
+            : [...prev.wrongChars, target.char]
+        }));
+
+        setArchive((prev) => {
+          const schemeStats = { ...(prev.keyStatsByScheme[scheme.id] || {}) };
+          for (const chKey of [target.code[0], target.code[1]]) {
+            const old = schemeStats[chKey] || {
+              ok: 0,
+              err: 0,
+              totalMs: 0,
+              count: 0
+            };
+            schemeStats[chKey] = {
+              ok: old.ok,
+              err: old.err + 1,
+              totalMs: old.totalMs + Math.min(elapsedMs * 0.5, 4000),
+              count: old.count + 1
+            };
+          }
+
+          const isPhonetic = (PHONETIC_DIMS as string[]).includes(diag.dimension);
+          const nextPhonetic = { ...prev.phoneticDiagStats };
+          const nextMotorByScheme = { ...prev.motorDiagStatsByScheme };
+
+          if (isPhonetic) {
+            const dim = diag.dimension as PhoneticDimKey;
+            const cur = nextPhonetic[dim] || { count: 0, examples: [] };
+            const examples = cur.examples.includes(diag.exampleLabel)
+              ? cur.examples
+              : [diag.exampleLabel, ...cur.examples].slice(0, 8);
+            nextPhonetic[dim] = { count: cur.count + 1, examples };
+          } else {
+            const dim = diag.dimension as MotorDimKey;
+            const schemeMotor = {
+              ...(nextMotorByScheme[scheme.id] || createEmptyMotorStats())
+            };
+            const cur = schemeMotor[dim] || { count: 0, examples: [] };
+            const examples = cur.examples.includes(diag.exampleLabel)
+              ? cur.examples
+              : [diag.exampleLabel, ...cur.examples].slice(0, 8);
+            schemeMotor[dim] = { count: cur.count + 1, examples };
+            nextMotorByScheme[scheme.id] = schemeMotor;
+          }
+
+          return {
+            ...prev,
+            updatedAt: now,
+            phoneticDiagStats: nextPhonetic,
+            motorDiagStatsByScheme: nextMotorByScheme,
+            keyStatsByScheme: {
+              ...prev.keyStatsByScheme,
+              [scheme.id]: schemeStats
+            },
+            charMemory: {
+              ...prev.charMemory,
+              [target.char]: updateCharMemoryOnResult(
+                prev.charMemory[target.char],
+                {
+                  isOk: false,
+                  tonePy: target.tonePinyin || target.pinyin,
+                  code: target.code,
+                  now
+                }
+              )
+            }
+          };
+        });
+
+        lastWrongCharRef.current = target.char;
+        teacherAudio.speakTwiceImmediate(target.char);
+
+        setGuideKeys([target.code[0], target.code[1]]);
+        setInputBuffer('');
+        setShakeIdx(cursorIdx);
+        setShakeNonce((n) => n + 1);
+      }
+    },
+    [
+      authState.user,
+      cursorIdx,
+      findNextHanIdx,
+      flashKey,
+      inputBuffer,
+      isSessionFinished,
+      prefs.soundMode,
+      scheme,
+      sessionMetrics,
+      tokens,
+      triggerZen,
+      wrongIndices
+    ]
+  );
+
+  const cycleHintMode = useCallback(() => {
+    const order: HintMode[] = ['hidden', 'current', 'all'];
+    setPrefs((p) => ({
+      ...p,
+      hintMode: order[(order.indexOf(p.hintMode) + 1) % order.length]
+    }));
+  }, []);
+
+  const cycleSoundMode = useCallback(() => {
+    const order: SoundMode[] = ['mahjong', 'tactile', 'mute'];
+    setPrefs((p) => {
+      const next = order[(order.indexOf(p.soundMode) + 1) % order.length];
+      if (next !== 'mute') playKeySound(next, false);
+      return { ...p, soundMode: next };
+    });
+  }, []);
+
+  const replayVoice = useCallback(() => {
+    const currentTok = tokens[cursorIdx];
+    const ch =
+      lastWrongCharRef.current ||
+      (currentTok && currentTok.isHan ? currentTok.char : '');
+    if (ch) teacherAudio.speakTwiceImmediate(ch);
+  }, [cursorIdx, tokens]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (anyModalOpen) {
+        if (e.key === 'Escape' && !showOnboarding) {
+          setReportOpen(false);
+          setProfileOpen(false);
+          setMemoryOpen(false);
+          setClassroomOpen(false);
+          setMistakeOpen(false);
+          setAiSettingsOpen(false);
+          setSyncOpen(false);
+          setPosterOpen(false);
+        }
+        return;
+      }
+
+      const tag = document.activeElement?.tagName || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+        return;
+      }
+
+      if (e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'h') {
+          e.preventDefault();
+          cycleHintMode();
+          return;
+        }
+        if (k === 'v') {
+          e.preventDefault();
+          replayVoice();
+          return;
+        }
+        if (k === 's') {
+          e.preventDefault();
+          cycleSoundMode();
+          return;
+        }
+        if (k === 'n') {
+          e.preventDefault();
+          loadCategory(currentCategory);
+          showToast('已轮换下一篇不重复短文');
+          return;
+        }
+        if (k === 'r') {
+          e.preventDefault();
+          resetTypingState();
+          return;
+        }
+      }
+
+      if (e.ctrlKey || e.metaKey) return;
+
+      if (e.isComposing || e.key === 'Process' || e.keyCode === 229) {
+        setImeWarning('⚠ 检测到中文输入法，请按 Shift 或 Caps 切换为英文状态后再打字！');
+        return;
+      }
+
+      if (e.key === 'Backspace') {
+        if (inputBuffer.length > 0) {
+          e.preventDefault();
+          setInputBuffer((buf) => buf.slice(0, -1));
+        }
+        return;
+      }
+
+      const keyPattern = scheme.usesSemicolon ? /^[a-zA-Z;]$/ : /^[a-zA-Z]$/;
+      if (keyPattern.test(e.key)) {
+        e.preventDefault();
+        handleLetterKey(e.key.toLowerCase());
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    anyModalOpen,
+    currentCategory,
+    cycleHintMode,
+    cycleSoundMode,
+    handleLetterKey,
+    inputBuffer.length,
+    loadCategory,
+    replayVoice,
+    resetTypingState,
+    scheme.usesSemicolon,
+    showOnboarding,
+    showToast
+  ]);
+
+  const handleExportBackup = useCallback(() => {
+    const blob = new Blob([JSON.stringify(archive, null, 2)], {
+      type: 'application/json'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shuangpin-pulse-backup-${getTodayStr()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('长期记忆档案已导出');
+  }, [archive, showToast]);
+
+  const handleImportBackup = useCallback(
+    (jsonStr: string) => {
+      try {
+        const imported = parseImportedArchiveJson(jsonStr);
+        setArchive(imported);
+        void saveArchive(imported);
+        showToast('档案恢复成功（已兼容转换旧版数据）');
+      } catch {
+        showToast('备份文件格式无效');
+      }
+    },
+    [showToast]
+  );
+
+  const handleManualSync = useCallback(async () => {
+    if (!authState.user) return;
+    setSyncing(true);
+    const res = await pullAndMergeArchive(authState.user.id, archive);
+    setSyncing(false);
+    if (res.synced) {
+      setArchive(res.archive);
+      setLastSyncedAt(Date.now());
+      showToast('已与云端档案完成合并同步');
+    } else {
+      showToast('同步失败，请检查网络连接');
+    }
+  }, [archive, authState.user, showToast]);
+
+  const totalHan = useMemo(() => tokens.filter((t) => t.isHan).length, [tokens]);
+  const doneHan = useMemo(
+    () => tokens.slice(0, cursorIdx).filter((t) => t.isHan).length,
+    [tokens, cursorIdx]
+  );
+  const progressPct = totalHan > 0 ? Math.round((doneHan / totalHan) * 100) : 0;
+
+  const slowChars = useMemo(
+    () => [...sessionMetrics.chars].sort((a, b) => b.ms - a.ms).slice(0, 5),
+    [sessionMetrics.chars]
+  );
+
+  const hasDiagAlert = useMemo(() => {
+    const combined = getCombinedDiagStats(archive, scheme.id);
+    return Object.values(combined).some((b) => (b?.count || 0) > 0);
+  }, [archive, scheme.id]);
+
+  return (
+    <div className={`magazine-shell ${zenActive ? 'zen-active' : ''}`}>
+      <Masthead
+        schemeId={prefs.schemeId}
+        onChangeScheme={handleSelectScheme}
+        currentCategory={currentCategory}
+        onSelectCategory={loadCategory}
+        theme={prefs.theme}
+        onToggleTheme={() =>
+          setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : 'dark' }))
+        }
+        aiLoading={aiLoading}
+        hasDiagAlert={hasDiagAlert}
+        isCloudSignedIn={Boolean(authState.user)}
+        onRunTargetedTraining={() => void handleRunTargetedTraining()}
+        onOpenClassroom={() => setClassroomOpen(true)}
+        onOpenMemory={() => setMemoryOpen(true)}
+        onOpenProfile={() => setProfileOpen(true)}
+        onOpenMistake={() => setMistakeOpen(true)}
+        onOpenSync={() => setSyncOpen(true)}
+      />
+
+      <div className="sub-header">
+        <div className="article-meta">
+          <span className="article-title">{currentArticle.title}</span>
+          <span className="article-focus">
+            {customArticle
+              ? currentArticle.focus
+              : formatFocusForScheme(currentCategory, currentArticle.focus, scheme)}
+          </span>
+          {coachBanner && (
+            <>
+              <span className="engine-stamp">
+                {coachBanner.engineLabel}
+              </span>
+              <button
+                type="button"
+                className="engine-switch-link"
+                onClick={() => {
+                  setAiUnavailableNotice(null);
+                  setAiSettingsTab('byok');
+                  setAiSettingsOpen(true);
+                }}
+              >
+                [切换引擎 / 配置 Key]
+              </button>
+            </>
+          )}
+        </div>
+        <div className="metrics-strip">
+          <span className="metric-item">
+            进度<strong>{doneHan} / {totalHan}</strong>
+          </span>
+          <span className="metric-item">
+            速度<strong>{sessionMetrics.wpm}</strong> 字/分
+          </span>
+          <span className="metric-item">
+            准确<strong>{sessionMetrics.acc}%</strong>
+          </span>
+        </div>
+      </div>
+
+      <div className="progress-track">
+        <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+      </div>
+
+      {coachBanner && (
+        <div className="ai-coach-note" style={{ marginTop: 14 }}>
+          <div className="ai-coach-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>AI 私人双拼教练 · 本轮靶向处方</span>
+              <span className="engine-stamp">
+                {coachBanner.engineLabel}
+              </span>
+              <button
+                type="button"
+                className="engine-switch-link"
+                onClick={() => {
+                  setAiUnavailableNotice(null);
+                  setAiSettingsTab('byok');
+                  setAiSettingsOpen(true);
+                }}
+              >
+                [切换引擎 / 配置 Key]
+              </button>
+            </div>
+            <button
+              type="button"
+              style={{ color: 'var(--ink-muted)', fontSize: 12 }}
+              onClick={() => setCoachBanner(null)}
+            >
+              收起 ✕
+            </button>
+          </div>
+          <div>{coachBanner.comment}</div>
+          {coachBanner.tips.length > 0 && (
+            <div className="ai-tips-row">
+              {coachBanner.tips.map((tip, idx) => (
+                <span key={idx} className="ai-tip-tag">
+                  💡 {tip}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <TypingStage
+        tokens={tokens}
+        cursorIdx={cursorIdx}
+        inputBuffer={inputBuffer}
+        isSessionFinished={isSessionFinished}
+        hintMode={prefs.hintMode}
+        wrongIndices={wrongIndices}
+        altReadingMap={altReadingMap}
+        shakeIdx={shakeIdx}
+        shakeNonce={shakeNonce}
+        diagFeedback={diagFeedback}
+        imeWarning={imeWarning}
+        schemeName={scheme.name}
+      />
+
+      <LeadKeyboard
+        scheme={scheme}
+        pressedKeys={pressedKeys}
+        guideKeys={guideKeys}
+        keyStats={archive.keyStatsByScheme[scheme.id] || {}}
+        onKeyClick={handleLetterKey}
+      />
+
+      <SegmentedDock
+        hintMode={prefs.hintMode}
+        soundMode={prefs.soundMode}
+        onCycleHint={cycleHintMode}
+        onReplayVoice={replayVoice}
+        onCycleSound={cycleSoundMode}
+        onNextArticle={() => {
+          loadCategory(currentCategory);
+          showToast('已轮换下一篇不重复短文');
+        }}
+        onRestart={() => resetTypingState()}
+      />
+
+      <OnboardingModal
+        open={showOnboarding}
+        currentSchemeId={prefs.schemeId}
+        onSelectScheme={handleSelectScheme}
+      />
+
+      <SessionReportModal
+        open={reportOpen}
+        wpm={sessionMetrics.wpm}
+        acc={sessionMetrics.acc}
+        wrongCount={sessionMetrics.wrong}
+        wrongChars={sessionMetrics.wrongChars}
+        slowChars={slowChars}
+        onClose={() => setReportOpen(false)}
+        onNextArticle={() => loadCategory(currentCategory)}
+        onRestart={() => resetTypingState()}
+        onRunTargetedTraining={() => void handleRunTargetedTraining()}
+        onExportImage={() => {
+          setReportOpen(false);
+          setPosterOpen(true);
+        }}
+      />
+
+      <ProfileModal
+        open={profileOpen}
+        archive={archive}
+        scheme={scheme}
+        onClose={() => setProfileOpen(false)}
+        onJumpCamp={(cat) => {
+          setProfileOpen(false);
+          loadCategory(cat);
+        }}
+        onResetProfile={() => {
+          setArchive((prev) => ({
+            ...prev,
+            updatedAt: Date.now(),
+            phoneticDiagStats: createDefaultArchive().phoneticDiagStats,
+            motorDiagStatsByScheme: {
+              ...prev.motorDiagStatsByScheme,
+              [scheme.id]: createEmptyMotorStats()
+            },
+            keyStatsByScheme: {
+              ...prev.keyStatsByScheme,
+              [scheme.id]: {}
+            }
+          }));
+          showToast(`已清空 ${scheme.name} 诊断统计`);
+        }}
+        onGoAi={() => void handleRunTargetedTraining()}
+        onExportImage={() => {
+          setProfileOpen(false);
+          setPosterOpen(true);
+        }}
+      />
+
+      <MemoryModal
+        open={memoryOpen}
+        archive={archive}
+        onClose={() => setMemoryOpen(false)}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
+      />
+
+      <ClassroomModal
+        open={classroomOpen}
+        scheme={scheme}
+        onClose={() => setClassroomOpen(false)}
+      />
+
+      <MistakeModal
+        open={mistakeOpen}
+        customMistakes={archive.customMistakes}
+        onClose={() => setMistakeOpen(false)}
+        onAddMistakes={(words) => {
+          setArchive((prev) => {
+            const next = [...prev.customMistakes];
+            for (const w of words) {
+              if (!next.includes(w)) next.unshift(w);
+            }
+            return { ...prev, updatedAt: Date.now(), customMistakes: next };
+          });
+        }}
+        onRemoveMistake={(idx) => {
+          setArchive((prev) => {
+            const next = [...prev.customMistakes];
+            next.splice(idx, 1);
+            return { ...prev, updatedAt: Date.now(), customMistakes: next };
+          });
+        }}
+      />
+
+      <AiSettingsModal
+        open={aiSettingsOpen}
+        initialTab={aiSettingsTab}
+        unavailableNotice={aiUnavailableNotice}
+        byokConfig={byokConfig}
+        archive={archive}
+        scheme={scheme}
+        onClose={() => {
+          setAiSettingsOpen(false);
+          setAiUnavailableNotice(null);
+        }}
+        onSaveByok={(cfg) => {
+          setByokConfig(cfg);
+          saveByokConfig(cfg);
+        }}
+        onLoadCustomText={(text) => {
+          const item: ArticleItem = {
+            title: '自定义导入特训',
+            focus: `本地确定性${scheme.name}解析`,
+            text
+          };
+          setCustomArticle(item);
+          setCoachBanner(null);
+          resetTypingState(parseTextToTokens(text, scheme));
+          showToast('自定义短文已载入打字区');
+        }}
+        onRunTargetedAfterSave={() => void handleRunTargetedTraining()}
+        onToast={showToast}
+      />
+
+      <SyncModal
+        open={syncOpen}
+        authState={authState}
+        syncing={syncing}
+        lastSyncedAt={lastSyncedAt}
+        onClose={() => setSyncOpen(false)}
+        onManualSync={() => void handleManualSync()}
+        onExportJson={handleExportBackup}
+        onImportJson={handleImportBackup}
+        onToast={showToast}
+      />
+
+      <ReportCardModal
+        open={posterOpen}
+        archive={archive}
+        scheme={scheme}
+        onClose={() => setPosterOpen(false)}
+        onToast={showToast}
+      />
+
+      <div className="toast-host">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast-item">
+            {t.msg}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

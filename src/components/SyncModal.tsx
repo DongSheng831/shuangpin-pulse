@@ -1,0 +1,380 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  deleteCloudArchive,
+  sendEmailOtp,
+  signOutCloud,
+  verifyEmailOtp,
+  type SyncAuthState
+} from '../core/sync/syncService';
+
+interface SyncModalProps {
+  open: boolean;
+  authState: SyncAuthState;
+  syncing: boolean;
+  lastSyncedAt: number | null;
+  onClose: () => void;
+  onManualSync: () => void;
+  onExportJson: () => void;
+  onImportJson: (jsonStr: string) => void;
+  onToast: (msg: string) => void;
+}
+
+const PREVIEW_MODE_NOTICE =
+  '当前为本地预览模式，部署配置 Supabase 后自动激活';
+
+export const SyncModal: React.FC<SyncModalProps> = ({
+  open,
+  authState,
+  syncing,
+  lastSyncedAt,
+  onClose,
+  onManualSync,
+  onExportJson,
+  onImportJson,
+  onToast
+}) => {
+  const [email, setEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
+  const [deletingCloud, setDeletingCloud] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCountdown((c) => (c > 1 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [countdown]);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDeleteCloud(false);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleSendOtp = async () => {
+    if (!authState.configured) {
+      onToast(PREVIEW_MODE_NOTICE);
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      onToast('请输入有效的邮箱地址（支持 QQ / 163 / 126 等邮箱）');
+      return;
+    }
+    if (countdown > 0 || sending) return;
+
+    setSending(true);
+    const res = await sendEmailOtp(email);
+    setSending(false);
+    if (res.ok) {
+      setOtpSent(true);
+      setCountdown(60);
+      onToast('6 位数字验证码已发送至邮箱，请查收（如未收到请检查垃圾箱）');
+    } else {
+      onToast(res.error || '发送失败，请稍后再试');
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!authState.configured) {
+      onToast(PREVIEW_MODE_NOTICE);
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      onToast('请先输入有效的邮箱地址');
+      return;
+    }
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      onToast('请输入邮箱收到的 6 位数字验证码');
+      return;
+    }
+
+    setVerifying(true);
+    const res = await verifyEmailOtp(email, otpCode);
+    setVerifying(false);
+    if (res.ok) {
+      setOtpCode('');
+      setOtpSent(false);
+      setCountdown(0);
+      onToast('验证成功！正在无感合并并同步本地档案...');
+    } else {
+      onToast(res.error || '验证码错误或已过期，请重试');
+    }
+  };
+
+  const handleDeleteCloud = async () => {
+    if (!authState.user || deletingCloud) return;
+    setDeletingCloud(true);
+    const res = await deleteCloudArchive(authState.user.id);
+    setDeletingCloud(false);
+    setConfirmDeleteCloud(false);
+    if (res.ok) {
+      onToast('云端档案已彻底清空（当前浏览器本地数据保留）');
+    } else {
+      onToast(res.error || '清空云端档案失败');
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="云端账号同步"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-panel narrow">
+        <div className="modal-head">
+          <div className="modal-title">云端账号同步（可选）</div>
+          <button type="button" className="modal-close" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {authState.user ? (
+            <>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  border: '1px solid var(--line-hair)',
+                  background: 'var(--bg-surface)',
+                  fontSize: 13
+                }}
+              >
+                <div>
+                  已登录账号：<strong>{authState.user.email || authState.user.id}</strong>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
+                  {lastSyncedAt
+                    ? `最近同步：${new Date(lastSyncedAt).toLocaleTimeString()}`
+                    : '登录时已自动将本地档案与云端无感合并'}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-mag"
+                    onClick={async () => {
+                      await signOutCloud();
+                      onToast('已退出云端同步（本地数据保留）');
+                      onClose();
+                    }}
+                  >
+                    退出登录
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-mag danger"
+                    onClick={() => setConfirmDeleteCloud(true)}
+                  >
+                    一键清空云端档案
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="btn-mag primary"
+                  disabled={syncing}
+                  onClick={onManualSync}
+                >
+                  {syncing ? '同步中...' : '立即同步档案'}
+                </button>
+              </div>
+
+              {confirmDeleteCloud && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    border: '1px solid var(--vermilion)',
+                    background: 'var(--vermilion-soft)',
+                    fontSize: 12.5,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10
+                  }}
+                >
+                  <div>
+                    确认彻底删除云端档案？删除后无法恢复（当前浏览器本地数据仍完整保留）。
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn-mag"
+                      style={{ height: 30, padding: '0 12px', fontSize: 12 }}
+                      onClick={() => setConfirmDeleteCloud(false)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-mag danger"
+                      style={{ height: 30, padding: '0 12px', fontSize: 12 }}
+                      disabled={deletingCloud}
+                      onClick={() => void handleDeleteCloud()}
+                    >
+                      {deletingCloud ? '删除中...' : '确认彻底删除'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                游客无需登录即可永久免费本地使用。登录后将自动把你当前的本地诊断画像、SRS 错字与 14 天曲线无感合并上云，实现跨设备续练。
+              </div>
+
+              <div>
+                <label className="field-label">第一步：输入常用邮箱获取 6 位数字验证码</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="email"
+                    className="field-input"
+                    placeholder="支持 QQ / 163 / 126 等常用邮箱"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={`btn-mag ${
+                      !authState.configured || countdown > 0 ? 'btn-disabled-soft' : ''
+                    }`}
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={sending || countdown > 0}
+                    onClick={() => void handleSendOtp()}
+                  >
+                    {sending
+                      ? '发送中...'
+                      : countdown > 0
+                        ? `${countdown}s 后重发`
+                        : '发送验证码'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="field-label">
+                  第二步：输入 6 位数字验证码{otpSent ? '（已发送，请查收邮箱）' : ''}
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="field-input"
+                    style={{ fontFamily: 'var(--font-mono)', letterSpacing: '0.24em' }}
+                    placeholder="6 位数字验证码"
+                    value={otpCode}
+                    onChange={(e) =>
+                      setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleVerifyOtp();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={`btn-mag primary ${
+                      !authState.configured ? 'btn-disabled-soft' : ''
+                    }`}
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={verifying}
+                    onClick={() => void handleVerifyOtp()}
+                  >
+                    {verifying ? '验证中...' : '验证并同步'}
+                  </button>
+                </div>
+              </div>
+
+              {!authState.configured && (
+                <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  {PREVIEW_MODE_NOTICE}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* 极简 3 行《隐私承诺》 */}
+          <div
+            style={{
+              padding: '10px 12px',
+              border: '1px solid var(--line-hair)',
+              background: 'var(--bg-surface)',
+              fontSize: 11.5,
+              color: 'var(--ink-secondary)',
+              lineHeight: 1.65
+            }}
+          >
+            <div style={{ fontWeight: 700, color: 'var(--ink-primary)', marginBottom: 2 }}>
+              隐私承诺
+            </div>
+            <div>① 仅同步双拼诊断与错字档案，不收集手机号等敏感信息；</div>
+            <div>② 个人 AI Key 仅存本地浏览器，永不上传云端；</div>
+            <div>③ 随时可一键导出 JSON 或彻底删除云端数据。</div>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid var(--line-hair)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10
+            }}
+          >
+            <div className="field-label" style={{ marginBottom: 0 }}>
+              本地档案备份（JSON）
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              所有 7 维诊断、14 天趋势与错字记忆均保存在当前浏览器 IndexedDB 中，可随时导出备份或跨浏览器恢复。
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn-mag" onClick={onExportJson}>
+                导出 JSON 备份
+              </button>
+              <button
+                type="button"
+                className="btn-mag"
+                onClick={() => fileRef.current?.click()}
+              >
+                导入恢复备份
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".json"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => {
+                    if (typeof ev.target?.result === 'string') {
+                      onImportJson(ev.target.result);
+                    }
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

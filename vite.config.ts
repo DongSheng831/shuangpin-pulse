@@ -1,0 +1,46 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'og-cover.svg', 'robots.txt'],
+      manifest: {
+        name: '双拼诊所 · Shuangpin Pulse',
+        short_name: '双拼诊所',
+        description:
+          '面向所有人的公开双拼诊断与 AI 靶向训练 Web 应用，支持自然码、小鹤、微软、搜狗、智能 ABC。',
+        theme_color: '#FAF9F6',
+        background_color: '#FAF9F6',
+        display: 'standalone',
+        lang: 'zh-CN',
+        icons: [
+          {
+            src: '/favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
+      },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,txt}']
+      }
+    })
+  ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-pinyin': ['pinyin-pro'],
+          'vendor-supabase': ['@supabase/supabase-js']
+        }
+      }
+    }
+  }
+});

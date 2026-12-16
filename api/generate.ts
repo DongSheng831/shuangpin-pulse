@@ -1,0 +1,255 @@
+export const config = {
+  runtime: 'edge'
+};
+
+interface QuotaCheckResult {
+  allowed: boolean;
+  remaining: number;
+}
+
+const memoryQuotaMap = new Map<string, number>();
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function getTodayBeijingStr(): string {
+  const nowUtcMs = Date.now() + 8 * 3600 * 1000;
+  return new Date(nowUtcMs).toISOString().slice(0, 10);
+}
+
+function getEnv(name: string): string {
+  const g = globalThis as unknown as {
+    process?: { env?: Record<string, string | undefined> };
+  };
+  return (g.process?.env?.[name] || '').trim();
+}
+
+async function resolveSubjectKey(req: Request, today: string): Promise<string> {
+  const authHeader = req.headers.get('authorization') || '';
+  const supabaseUrl = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+  const supabaseAnonKey =
+    getEnv('SUPABASE_ANON_KEY') || getEnv('VITE_SUPABASE_ANON_KEY');
+
+  if (authHeader.startsWith('Bearer ') && supabaseUrl && supabaseAnonKey) {
+    const token = authHeader.slice(7).trim();
+    if (token) {
+      try {
+        const userResp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            apikey: supabaseAnonKey
+          }
+        });
+        if (userResp.ok) {
+          const user = (await userResp.json()) as { id?: string };
+          if (user?.id) {
+            return `user:${user.id}`;
+          }
+        }
+      } catch {
+        // Fallback to IP subject
+      }
+    }
+  }
+
+  const forwarded = req.headers.get('x-forwarded-for') || '';
+  const clientIp =
+    forwarded.split(',')[0]?.trim() ||
+    req.headers.get('cf-connecting-ip') ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
+  const salt = getEnv('QUOTA_HASH_SALT') || 'shuangpin-pulse';
+  const ipHash = await sha256Hex(`${clientIp}::${today}::${salt}`);
+  return `ip:${ipHash.slice(0, 24)}`;
+}
+
+async function consumeQuota(
+  subjectKey: string,
+  today: string,
+  limit: number
+): Promise<QuotaCheckResult> {
+  const supabaseUrl = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+  const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (supabaseUrl && serviceRoleKey) {
+    try {
+      const rpcResp = await fetch(
+        `${supabaseUrl}/rest/v1/rpc/consume_ai_quota`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`
+          },
+          body: JSON.stringify({
+            p_subject_key: subjectKey,
+            p_date: today,
+            p_limit: limit
+          })
+        }
+      );
+
+      if (rpcResp.ok) {
+        const rows = (await rpcResp.json()) as Array<{
+          allowed: boolean;
+          remaining: number;
+        }>;
+        if (Array.isArray(rows) && rows.length > 0) {
+          return {
+            allowed: Boolean(rows[0].allowed),
+            remaining: Number(rows[0].remaining || 0)
+          };
+        }
+      }
+    } catch {
+      // Fallback to in-memory quota
+    }
+  }
+
+  const key = `${today}::${subjectKey}`;
+  const used = memoryQuotaMap.get(key) || 0;
+  if (used >= limit) {
+    return { allowed: false, remaining: 0 };
+  }
+  const nextUsed = used + 1;
+  memoryQuotaMap.set(key, nextUsed);
+  return { allowed: true, remaining: Math.max(limit - nextUsed, 0) };
+}
+
+function sanitizeJsonResponse(rawText: string) {
+  const match = rawText.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  const parsed = JSON.parse(match[0]) as {
+    title?: string;
+    focus?: string;
+    comment?: string;
+    tips?: string[];
+    text?: string;
+  };
+  const cleanText = String(parsed.text || '').trim();
+  const hanCount = (cleanText.match(/[\u4e00-\u9fa5]/g) || []).length;
+  if (hanCount < 15) return null;
+
+  return {
+    title: String(parsed.title || '专属靶向短文').trim(),
+    focus: String(parsed.focus || 'AI 靶向定制').trim(),
+    comment: String(parsed.comment || '').trim(),
+    tips: Array.isArray(parsed.tips)
+      ? parsed.tips.map((t) => String(t).trim()).filter(Boolean).slice(0, 3)
+      : [],
+    text: cleanText
+  };
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
+      status: 405,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  const aiApiKey = getEnv('AI_API_KEY');
+  if (!aiApiKey) {
+    return new Response(
+      JSON.stringify({ error: 'Edge AI proxy not configured' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  let body: { prompt?: string } = {};
+  try {
+    body = (await req.json()) as { prompt?: string };
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  const prompt = String(body.prompt || '').slice(0, 2400).trim();
+  if (!prompt) {
+    return new Response(JSON.stringify({ error: 'Missing prompt' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  const dailyLimit = Math.max(1, Number(getEnv('AI_DAILY_LIMIT') || '3'));
+  const today = getTodayBeijingStr();
+  const subjectKey = await resolveSubjectKey(req, today);
+  const quota = await consumeQuota(subjectKey, today, dailyLimit);
+
+  if (!quota.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'Daily free quota exceeded', remainingQuota: 0 }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  const baseUrl = (
+    getEnv('AI_API_BASE_URL') || 'https://api.deepseek.com/v1'
+  ).replace(/\/+$/, '');
+  const model = getEnv('AI_MODEL') || 'deepseek-chat';
+
+  try {
+    const upstreamResp = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${aiApiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.7,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是中文双拼私人教练，只输出纯 JSON，严禁输出任何拼音或双拼编码。'
+          },
+          { role: 'user', content: prompt }
+        ]
+      })
+    });
+
+    if (!upstreamResp.ok) {
+      return new Response(
+        JSON.stringify({ error: `Upstream HTTP ${upstreamResp.status}` }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const data = (await upstreamResp.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const raw = data?.choices?.[0]?.message?.content || '';
+    const sanitized = sanitizeJsonResponse(raw);
+    if (!sanitized) {
+      return new Response(
+        JSON.stringify({ error: 'Invalid AI JSON payload' }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        ...sanitized,
+        remainingQuota: quota.remaining,
+        dailyLimit
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  } catch {
+    return new Response(JSON.stringify({ error: 'Upstream request failed' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}

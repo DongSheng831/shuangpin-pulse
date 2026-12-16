@@ -1,0 +1,159 @@
+import type { Session, User } from '@supabase/supabase-js';
+import { normalizeArchive, saveArchive } from '../memory/db';
+import type { UserArchive } from '../memory/types';
+import { mergeArchives } from './mergeArchives';
+import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+
+export interface SyncAuthState {
+  configured: boolean;
+  user: User | null;
+  session: Session | null;
+}
+
+export async function getInitialAuthState(): Promise<SyncAuthState> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { configured: false, user: null, session: null };
+  }
+  try {
+    const { data } = await client.auth.getSession();
+    return {
+      configured: true,
+      user: data.session?.user || null,
+      session: data.session || null
+    };
+  } catch {
+    return { configured: true, user: null, session: null };
+  }
+}
+
+export function subscribeAuthChange(
+  onChange: (state: SyncAuthState) => void
+): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+  const { data } = client.auth.onAuthStateChange((_event, session) => {
+    onChange({
+      configured: true,
+      user: session?.user || null,
+      session: session || null
+    });
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+export async function sendEmailOtp(
+  email: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
+  const { error } = await client.auth.signInWithOtp({
+    email: email.trim(),
+    options: {
+      shouldCreateUser: true
+    }
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function verifyEmailOtp(
+  email: string,
+  token: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
+  const cleanToken = token.replace(/\s+/g, '').trim();
+  if (!/^\d{6}$/.test(cleanToken)) {
+    return { ok: false, error: '请输入 6 位数字验证码' };
+  }
+  const { error } = await client.auth.verifyOtp({
+    email: email.trim(),
+    token: cleanToken,
+    type: 'email'
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function signOutCloud(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.auth.signOut();
+  } catch {
+    // Ignore signout errors offline
+  }
+}
+
+export async function deleteCloudArchive(
+  userId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { error } = await client
+      .from('shuangpin_archives')
+      .delete()
+      .eq('user_id', userId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: '清空云端档案失败，请检查网络连接' };
+  }
+}
+
+export async function pullAndMergeArchive(
+  userId: string,
+  localArchive: UserArchive
+): Promise<{ archive: UserArchive; synced: boolean }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { archive: localArchive, synced: false };
+  }
+
+  try {
+    const { data, error } = await client
+      .from('shuangpin_archives')
+      .select('archive_data')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) {
+      return { archive: localArchive, synced: false };
+    }
+
+    const merged = data?.archive_data
+      ? mergeArchives(localArchive, normalizeArchive(data.archive_data as Partial<UserArchive>))
+      : localArchive;
+
+    await saveArchive(merged);
+    await pushArchive(userId, merged);
+    return { archive: merged, synced: true };
+  } catch {
+    return { archive: localArchive, synced: false };
+  }
+}
+
+export async function pushArchive(
+  userId: string,
+  archive: UserArchive
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) return false;
+  try {
+    const { error } = await client.from('shuangpin_archives').upsert(
+      {
+        user_id: userId,
+        schema_version: 2,
+        archive_data: archive
+      },
+      { onConflict: 'user_id' }
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}

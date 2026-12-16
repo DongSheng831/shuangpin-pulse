@@ -1,0 +1,3325 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>双拼诊所 · 自然码 V3 (ZRM Pulse Mentor)</title>
+  <!-- 引入权威上下文拼音库 pinyin-pro -->
+  <script src="https://unpkg.com/pinyin-pro@3.26.0/dist/index.js"></script>
+  <style>
+    /* ==========================================================================
+       1. 日式极简黑白杂志设计系统 (白刊 / 墨刊)
+       ========================================================================== */
+    :root,
+    [data-theme="light"] {
+      --bg-paper: #FAF9F6;
+      --bg-surface: #F3F1EC;
+      --bg-elevated: #FFFFFF;
+      --bg-key: #FFFFFF;
+      --bg-key-active: #111111;
+
+      --ink-primary: #111111;
+      --ink-secondary: #525252;
+      --ink-muted: #8A8A8A;
+      --ink-inverse: #FAF9F6;
+
+      --line-hair: rgba(17, 17, 17, 0.14);
+      --line-strong: rgba(17, 17, 17, 0.78);
+
+      --vermilion: #C43425;        /* 日式朱红：错字与语音病根校对 */
+      --vermilion-soft: rgba(196, 52, 37, 0.09);
+      --ochre: #A66A14;            /* 赭石琥珀：手滑/键位慢 */
+      --ochre-soft: rgba(166, 106, 20, 0.10);
+      --indigo: #2B4C7E;           /* 靛青：习惯干扰/多音字通融 */
+      --indigo-soft: rgba(43, 76, 126, 0.09);
+      --pine: #246A4D;             /* 松绿：熟练肌肉记忆 */
+      --pine-soft: rgba(36, 106, 77, 0.10);
+
+      --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.14);
+      --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-paper: #0E0E0D;
+      --bg-surface: #171715;
+      --bg-elevated: #1D1D1A;
+      --bg-key: #161614;
+      --bg-key-active: #F2F0EA;
+
+      --ink-primary: #F2F0EA;
+      --ink-secondary: #A3A19B;
+      --ink-muted: #6E6C66;
+      --ink-inverse: #0E0E0D;
+
+      --line-hair: rgba(242, 240, 234, 0.14);
+      --line-strong: rgba(242, 240, 234, 0.78);
+
+      --vermilion: #E55342;
+      --vermilion-soft: rgba(229, 83, 66, 0.14);
+      --ochre: #DCA03C;
+      --ochre-soft: rgba(220, 160, 60, 0.14);
+      --indigo: #7BA4E0;
+      --indigo-soft: rgba(123, 164, 224, 0.14);
+      --pine: #4BB586;
+      --pine-soft: rgba(75, 181, 134, 0.14);
+
+      --shadow-modal: 0 28px 70px rgba(0, 0, 0, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      outline: none;
+    }
+
+    button {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       2. 全屏宽幅杂志网格骨架 (最高 1560px)
+       ========================================================================== */
+    .magazine-shell {
+      width: 100%;
+      max-width: 1560px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: 0 clamp(18px, 3vw, 48px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 顶部刊头双细线导航 */
+    .masthead {
+      padding: 16px 0 12px;
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      transition: opacity 0.35s ease;
+    }
+
+    .zen-active .masthead {
+      opacity: 0.38;
+    }
+    .masthead:hover {
+      opacity: 1 !important;
+    }
+
+    .brand-col {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-issue {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .camp-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .camp-btn {
+      padding: 6px 11px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 2px;
+    }
+
+    .camp-btn:hover {
+      color: var(--ink-primary);
+      border-color: var(--line-hair);
+    }
+
+    .camp-btn.active {
+      color: var(--ink-inverse);
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .tool-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tool-btn {
+      height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--line-hair);
+      border-radius: 2px;
+      font-size: 12px;
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-paper);
+    }
+
+    .tool-btn:hover {
+      border-color: var(--line-strong);
+      background: var(--bg-surface);
+    }
+
+    .tool-btn.accent-btn {
+      border-color: var(--ink-primary);
+      background: var(--ink-primary);
+      color: var(--ink-inverse);
+    }
+
+    .tool-btn.accent-btn:hover {
+      opacity: 0.88;
+    }
+
+    .tool-btn .dot-alert {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--vermilion);
+    }
+
+    /* 次级元信息与进度线 */
+    .sub-header {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line-hair);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .article-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .article-title {
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .article-focus {
+      color: var(--ink-muted);
+    }
+
+    .metrics-strip {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .metric-item strong {
+      color: var(--ink-primary);
+      font-weight: 700;
+      margin-left: 4px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 2px;
+      background: var(--line-hair);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ink-primary);
+      transition: width 0.2s ease;
+    }
+
+    /* ==========================================================================
+       3. 中央校对舞台 (AI点评 + 实时朱笔批注 + 大号宋体活字区)
+       ========================================================================== */
+    .stage-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 18px 0 14px;
+      gap: 16px;
+    }
+
+    /* AI 教练点评条（生成特训后显示） */
+    .ai-coach-note {
+      display: none;
+      padding: 12px 16px;
+      border: 1px solid var(--line-hair);
+      border-left: 3px solid var(--ink-primary);
+      background: var(--bg-surface);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .ai-coach-note.visible {
+      display: block;
+    }
+
+    .ai-coach-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+    }
+
+    .ai-tips-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .ai-tip-tag {
+      font-size: 12px;
+      padding: 2px 9px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-elevated);
+      color: var(--ink-secondary);
+    }
+
+    /* 实时朱笔校对诊断条 */
+    .diag-bar {
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      font-size: 13px;
+    }
+
+    .diag-badge {
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      border-radius: 2px;
+    }
+
+    .badge-phonetic {
+      background: var(--vermilion-soft);
+      color: var(--vermilion);
+      border: 1px solid var(--vermilion);
+    }
+
+    .badge-motor {
+      background: var(--ochre-soft);
+      color: var(--ochre);
+      border: 1px solid var(--ochre);
+    }
+
+    .badge-habit {
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border: 1px solid var(--indigo);
+    }
+
+    .diag-title {
+      font-weight: 600;
+      font-family: var(--font-mono);
+      color: var(--ink-primary);
+    }
+
+    .diag-tip {
+      color: var(--ink-secondary);
+    }
+
+    /* 正文活字打字区 */
+    .typing-stage {
+      width: 100%;
+      padding: 20px 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      row-gap: 22px;
+      column-gap: 3px;
+      min-height: 150px;
+      cursor: text;
+    }
+
+    .char-unit {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      min-width: 1.32em;
+    }
+
+    .char-py {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      height: 17px;
+      margin-bottom: 3px;
+      color: var(--ink-muted);
+      transition: opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .char-box {
+      font-family: var(--font-serif);
+      font-size: clamp(28px, 3vw, 38px);
+      line-height: 1.25;
+      padding: 2px 5px 5px;
+      position: relative;
+      transition: color 0.12s ease, border-color 0.12s ease;
+      border-bottom: 2px solid transparent;
+    }
+
+    .char-pending {
+      color: var(--ink-muted);
+      opacity: 0.65;
+    }
+
+    .char-done {
+      color: var(--ink-primary);
+      opacity: 1;
+    }
+
+    .char-active {
+      color: var(--ink-primary);
+      opacity: 1;
+      border-bottom-color: var(--ink-primary);
+      background: var(--bg-surface);
+    }
+
+    .char-wrong {
+      color: var(--vermilion) !important;
+    }
+
+    .char-active.char-wrong {
+      border-bottom-color: var(--vermilion);
+      background: var(--vermilion-soft);
+    }
+
+    .char-punct {
+      font-family: var(--font-serif);
+      font-size: clamp(26px, 2.8vw, 34px);
+      color: var(--ink-muted);
+      opacity: 0.6;
+      padding: 0 2px 6px;
+      align-self: flex-end;
+    }
+
+    .key-slots {
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+    }
+
+    .key-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      border: 1px solid var(--ink-muted);
+      background: transparent;
+    }
+
+    .key-dot.filled {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+    }
+
+    @keyframes shake-char {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      45% { transform: translateX(5px); }
+      70% { transform: translateX(-3px); }
+      85% { transform: translateX(2px); }
+    }
+
+    .shake-anim {
+      animation: shake-char 0.26s ease;
+    }
+
+    /* 英文输入法提示条 */
+    .ime-hint {
+      text-align: center;
+      font-size: 12px;
+      color: var(--vermilion);
+      min-height: 18px;
+    }
+
+    /* ==========================================================================
+       4. 活字铅盘平面 26 键热力键盘 + 分段式底部控制条
+       ========================================================================== */
+    .keyboard-section {
+      border-top: 1px solid var(--line-hair);
+      padding: 18px 0 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .keyboard-grid {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      user-select: none;
+    }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .kb-row.row-2 { padding: 0 3.2%; }
+    .kb-row.row-3 { padding: 0 9.6%; }
+
+    .kb-key {
+      flex: 1;
+      max-width: 96px;
+      height: clamp(50px, 6.2vh, 62px);
+      background: var(--bg-key);
+      border: 1px solid var(--line-hair);
+      border-radius: 2px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      transition: background-color 0.08s ease, color 0.08s ease, border-color 0.12s ease, transform 0.08s ease;
+      cursor: pointer;
+    }
+
+    .kb-key:hover {
+      border-color: var(--line-strong);
+    }
+
+    .kb-key.pressed {
+      background: var(--bg-key-active) !important;
+      color: var(--ink-inverse) !important;
+      border-color: var(--bg-key-active) !important;
+      transform: translateY(1px);
+    }
+
+    .kb-key.pressed .kb-sub,
+    .kb-key.pressed .kb-sh {
+      color: var(--ink-inverse) !important;
+      opacity: 0.85;
+    }
+
+    .kb-key.guide-pulse {
+      border: 2px solid var(--vermilion) !important;
+      background: var(--vermilion-soft) !important;
+    }
+
+    .kb-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .kb-letter {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .kb-sh {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--indigo);
+    }
+
+    .kb-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 底部 3px 克制热力指示条 */
+    .kb-heat-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: transparent;
+      transition: background-color 0.25s ease;
+    }
+
+    .kb-key.heat-good .kb-heat-bar { background: var(--pine); }
+    .kb-key.heat-slow .kb-heat-bar { background: var(--ochre); }
+    .kb-key.heat-bad .kb-heat-bar { background: var(--vermilion); }
+
+    .kb-legend {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+
+    .legend-dots {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .legend-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot i {
+      display: inline-block;
+      width: 10px;
+      height: 3px;
+    }
+
+    /* 底部分段式活字控制条 (Segmented Control) */
+    .whisper-dock {
+      padding: 6px 0 18px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .segmented-bar {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      background: var(--bg-paper);
+      overflow: hidden;
+      flex-wrap: wrap;
+    }
+
+    .seg-btn {
+      height: 38px;
+      padding: 0 15px;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-right: 1px solid var(--line-hair);
+    }
+
+    .seg-btn:last-child {
+      border-right: none;
+    }
+
+    .seg-btn:hover {
+      background: var(--bg-surface);
+    }
+
+    .seg-btn.active {
+      background: var(--ink-primary);
+      color: var(--ink-inverse);
+    }
+
+    .seg-btn kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.55;
+      padding: 1px 4px;
+      border: 1px solid currentColor;
+      border-radius: 2px;
+    }
+
+    /* ==========================================================================
+       5. 杂志风格弹窗系统 (深度诊断 / 长期记忆 / 发音课堂 / AI特训 / 错词 / 结算)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 10, 10, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 780px;
+      max-height: 88vh;
+      background: var(--bg-elevated);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow-modal);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-panel.narrow {
+      max-width: 540px;
+    }
+
+    .modal-head {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--line-hair);
+      color: var(--ink-secondary);
+    }
+
+    .modal-close:hover {
+      border-color: var(--line-strong);
+      color: var(--ink-primary);
+    }
+
+    .modal-body {
+      padding: 20px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .modal-foot {
+      padding: 14px 22px;
+      border-top: 1px solid var(--line-hair);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--bg-surface);
+    }
+
+    .btn-mag {
+      height: 36px;
+      padding: 0 16px;
+      border: 1px solid var(--line-strong);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-primary);
+      background: var(--bg-elevated);
+    }
+
+    .btn-mag:hover {
+      background: var(--bg-surface);
+    }
+
+    .btn-mag.primary {
+      background: var(--ink-primary);
+      color: var(--ink-inverse);
+      border-color: var(--ink-primary);
+    }
+
+    .btn-mag.primary:hover {
+      opacity: 0.88;
+    }
+
+    .btn-mag.danger {
+      color: var(--vermilion);
+      border-color: var(--vermilion);
+    }
+
+    /* 诊断报告组件 */
+    .bipolar-card {
+      padding: 16px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-surface);
+    }
+
+    .bipolar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .bipolar-track {
+      height: 10px;
+      background: var(--line-hair);
+      display: flex;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .bipolar-phonetic {
+      background: var(--vermilion);
+      transition: width 0.3s ease;
+    }
+
+    .bipolar-motor {
+      background: var(--ochre);
+      transition: width 0.3s ease;
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 12px;
+    }
+
+    .diag-card {
+      padding: 14px;
+      border: 1px solid var(--line-hair);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-paper);
+    }
+
+    .diag-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .diag-card-name {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .diag-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 2px 7px;
+      border: 1px solid var(--line-hair);
+    }
+
+    .diag-examples {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.5;
+    }
+
+    .diag-card-foot {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .link-train {
+      color: var(--ink-primary);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* 长期记忆柱状图与卡片 */
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+    }
+
+    .stat-box {
+      padding: 14px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-paper);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .chart-14d {
+      height: 110px;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 12px 8px 4px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-paper);
+    }
+
+    .chart-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .chart-bar {
+      width: 100%;
+      max-width: 24px;
+      background: var(--ink-primary);
+      min-height: 2px;
+      transition: height 0.3s ease;
+    }
+
+    .chart-bar.empty {
+      background: var(--line-hair);
+      height: 3px !important;
+    }
+
+    .chart-day {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .word-chip {
+      padding: 4px 10px;
+      border: 1px solid var(--line-hair);
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-paper);
+    }
+
+    .word-chip.stubborn {
+      border-color: var(--vermilion);
+      color: var(--vermilion);
+      background: var(--vermilion-soft);
+    }
+
+    .word-chip.mastered {
+      border-color: var(--pine);
+      color: var(--pine);
+      background: var(--pine-soft);
+    }
+
+    /* 发音课堂样式 */
+    .class-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--line-hair);
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .class-tab {
+      padding: 6px 12px;
+      font-size: 13px;
+      border: 1px solid var(--line-hair);
+      color: var(--ink-secondary);
+    }
+
+    .class-tab.active {
+      background: var(--ink-primary);
+      color: var(--ink-inverse);
+      border-color: var(--ink-primary);
+    }
+
+    .pair-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .pair-card {
+      padding: 12px 14px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-paper);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pair-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .phoneme-btn {
+      padding: 10px 8px;
+      border: 1px solid var(--line-hair);
+      background: var(--bg-elevated);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .phoneme-btn:hover {
+      border-color: var(--ink-primary);
+    }
+
+    .phoneme-char {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .phoneme-py {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .quiz-box {
+      padding: 20px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-paper);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .quiz-options {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .quiz-opt {
+      min-width: 140px;
+      padding: 14px 20px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-elevated);
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .quiz-opt:hover {
+      background: var(--bg-surface);
+    }
+
+    .quiz-opt.correct {
+      border-color: var(--pine);
+      background: var(--pine-soft);
+      color: var(--pine);
+    }
+
+    .quiz-opt.wrong {
+      border-color: var(--vermilion);
+      background: var(--vermilion-soft);
+      color: var(--vermilion);
+    }
+
+    /* 表单控件 */
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--ink-secondary);
+    }
+
+    .field-input, .field-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      font-size: 13px;
+    }
+
+    .field-textarea {
+      min-height: 100px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+
+    /* 轻提示 */
+    .toast-host {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    .toast-item {
+      padding: 10px 16px;
+      background: var(--ink-primary);
+      color: var(--ink-inverse);
+      font-size: 13px;
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+      animation: toast-fade 0.18s ease;
+    }
+
+    @keyframes toast-fade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 移动端与窄屏适配 */
+    @media (max-width: 768px) {
+      .kb-key { height: 46px; padding: 4px; }
+      .kb-letter { font-size: 13px; }
+      .kb-sub { font-size: 9px; }
+      .seg-btn { padding: 0 10px; font-size: 12px; }
+      .seg-btn kbd { display: none; }
+      .masthead { padding: 12px 0 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="magazine-shell" id="appShell">
+    <!-- 顶部杂志刊头导航 -->
+    <header class="masthead">
+      <div class="brand-col">
+        <span class="brand-title">双拼诊所</span>
+        <span class="brand-issue">ZRM PULSE · 自然码</span>
+      </div>
+
+      <nav class="camp-nav" id="campNav" aria-label="专项训练营">
+        <button class="camp-btn active" data-cat="mixed">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          综合摸底
+        </button>
+        <button class="camp-btn" data-cat="nasal">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>
+          前后鼻音
+        </button>
+        <button class="camp-btn" data-cat="retroflex">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M5 17c4-8 10-8 14 0"/><circle cx="12" cy="8" r="2"/></svg>
+          平翘舌
+        </button>
+        <button class="camp-btn" data-cat="nlfh">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M7 5v14"/><path d="M17 5v14"/><path d="M7 12h10"/></svg>
+          n/l &amp; f/h
+        </button>
+        <button class="camp-btn" data-cat="zrm_keys">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>
+          自然码盲区
+        </button>
+      </nav>
+
+      <div class="tool-nav">
+        <button class="tool-btn accent-btn" id="btnOpenAi" title="根据你的弱点画像由 AI 生成针对性特训">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+          AI 靶向特训
+        </button>
+        <button class="tool-btn" id="btnOpenClassroom" title="小学语文老师标准发音与听音辨别">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+          发音课堂
+        </button>
+        <button class="tool-btn" id="btnOpenMemory" title="跨天学习曲线与顽固错字长期档案">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          长期记忆
+        </button>
+        <button class="tool-btn" id="btnOpenProfile" title="语音基础 vs 操作手误 7 维深度报告">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          深度诊断
+          <span class="dot-alert" id="diagAlertDot" style="display:none;"></span>
+        </button>
+        <button class="tool-btn" id="btnOpenMistake" title="投喂平时聊天打错的词">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          错词
+        </button>
+        <button class="tool-btn" id="btnToggleTheme" title="切换白刊 / 墨刊">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <span id="themeLabel">墨刊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 篇目元信息与实时数据 -->
+    <div class="sub-header">
+      <div class="article-meta">
+        <span class="article-title" id="articleTitle">加载中...</span>
+        <span class="article-focus" id="articleFocus"></span>
+      </div>
+      <div class="metrics-strip">
+        <span class="metric-item">进度<strong id="progressText">0 / 0</strong></span>
+        <span class="metric-item">速度<strong id="wpmText">0</strong> 字/分</span>
+        <span class="metric-item">准确<strong id="accText">100%</strong></span>
+      </div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="stageProgressFill"></div>
+    </div>
+
+    <!-- 中央打字舞台 -->
+    <main class="stage-wrapper">
+      <!-- AI 教练专属点评栏 -->
+      <div class="ai-coach-note" id="aiCoachNote">
+        <div class="ai-coach-head">
+          <span>AI 私人双拼教练 · 本轮靶向处方</span>
+          <button id="btnCloseAiNote" style="color:var(--ink-muted);font-size:12px;">收起 ✕</button>
+        </div>
+        <div id="aiCoachComment"></div>
+        <div class="ai-tips-row" id="aiCoachTips"></div>
+      </div>
+
+      <!-- 实时朱笔校对诊断条 -->
+      <div class="diag-bar" id="diagBar">
+        <span class="diag-badge badge-phonetic" id="diagBadge">病根定位</span>
+        <span class="diag-title" id="diagTitle"></span>
+        <span class="diag-tip" id="diagTip"></span>
+      </div>
+
+      <!-- 大号宋体活字正文区 -->
+      <div class="typing-stage" id="typingStage" tabindex="0" aria-label="双拼练习区，请切换至英文输入法直接敲击键盘"></div>
+
+      <!-- 输入法提醒 -->
+      <div class="ime-hint" id="imeHint">请确保当前为英文输入法状态，直接敲击自然码两键（支持多音字通融）</div>
+    </main>
+
+    <!-- 活字铅盘 26 键热力键盘 + 分段式底部控制条 -->
+    <section class="keyboard-section">
+      <div class="keyboard-grid" id="keyboardGrid"></div>
+      <div class="kb-legend">
+        <div class="legend-dots">
+          <span class="legend-dot"><i style="background:var(--pine);"></i>熟练 (&ge;92%)</span>
+          <span class="legend-dot"><i style="background:var(--ochre);"></i>犹豫/慢键</span>
+          <span class="legend-dot"><i style="background:var(--vermilion);"></i>高频错键</span>
+        </div>
+        <div>自然码声母：V = zh &nbsp;·&nbsp; I = ch &nbsp;·&nbsp; U = sh &nbsp;·&nbsp; 零声母双写/首尾键</div>
+      </div>
+
+      <!-- 底部分段式活字控制条 -->
+      <div class="whisper-dock">
+        <div class="segmented-bar" role="group" aria-label="练习快捷控制">
+          <button class="seg-btn" id="btnToggleHint" title="显示/隐藏所有字的自然码提示">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>双拼提示</span>
+            <kbd>Alt+H</kbd>
+          </button>
+          <button class="seg-btn" id="btnReplayVoice" title="用标准普通话再读两遍当前字或上个错字">
+            <svg class="ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <span>重读两遍</span>
+            <kbd>Alt+V</kbd>
+          </button>
+          <button class="seg-btn" id="btnToggleSound" title="切换键盘敲击音效">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span id="soundModeText">麻将音</span>
+            <kbd>Alt+S</kbd>
+          </button>
+          <button class="seg-btn" id="btnNextArticle" title="轮换本训练营的下一篇不重复短文">
+            <svg class="ico" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span>换一篇</span>
+            <kbd>Alt+N</kbd>
+          </button>
+          <button class="seg-btn" id="btnRestart" title="重练当前短文">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>重练</span>
+            <kbd>Alt+R</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 1：7 维深度诊断报告 (语音基础 vs 操作手误)
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalProfile">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div class="modal-title">7 维病根深度诊断报告</div>
+        <button class="modal-close" data-close="modalProfile">✕</button>
+      </div>
+      <div class="modal-body" id="profileBody"></div>
+      <div class="modal-foot">
+        <button class="btn-mag danger" id="btnResetProfile">清空诊断统计</button>
+        <button class="btn-mag primary" id="btnProfileGoAi">✨ 基于此报告生成 AI 特训</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 2：长期记忆档案中心 (14 天曲线 + 顽固错字 + JSON 备份)
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalMemory">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div class="modal-title">长期记忆与成长档案</div>
+        <button class="modal-close" data-close="modalMemory">✕</button>
+      </div>
+      <div class="modal-body" id="memoryBody"></div>
+      <div class="modal-foot">
+        <button class="btn-mag" id="btnExportBackup">导出 JSON 备份</button>
+        <button class="btn-mag" id="btnImportBackup">导入恢复</button>
+        <input type="file" id="backupFileInput" accept=".json" style="display:none;" />
+        <button class="btn-mag primary" data-close="modalMemory">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 3：小学语文老师标准发音课堂
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalClassroom">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div class="modal-title">小学语文老师 · 标准发音课堂</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn-mag" id="btnTeacherSpeed" style="height:30px;padding:0 10px;font-size:12px;">语速：标准 0.9x</button>
+          <button class="modal-close" data-close="modalClassroom">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="class-tabs" id="classroomTabs">
+          <button class="class-tab active" data-tab="nasal">前后鼻音 (-n / -ng)</button>
+          <button class="class-tab" data-tab="retroflex">平翘舌 (z/c/s vs zh/ch/sh)</button>
+          <button class="class-tab" data-tab="nlfh">鼻边音与唇齿音 (n/l &amp; f/h)</button>
+          <button class="class-tab" data-tab="quiz">听音辨别小测验</button>
+        </div>
+        <div id="classroomContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 4：AI 靶向特训 (Gemini API 直连 + 免 Key 桥接)
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalAi">
+    <div class="modal-panel narrow">
+      <div class="modal-head">
+        <div class="modal-title">AI 私人双拼教练 · 靶向出题</div>
+        <button class="modal-close" data-close="modalAi">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:13px;color:var(--ink-secondary);line-height:1.6;">
+          系统会自动汇总你的 <strong>7 维病根统计、跨天顽固错字、现实错词本</strong> 交给 AI 编写自然短文。<br/>
+          <span style="color:var(--pine);">安全保障：AI 只负责写中文短文与口诀，所有拼音和自然码编码均由本地引擎严格计算，绝无幻觉。</span>
+        </div>
+
+        <div>
+          <label class="field-label" for="geminiKeyInput">方式一：直连 Gemini API Key（纯本地浏览器保存，可留空）</label>
+          <input type="password" id="geminiKeyInput" class="field-input" placeholder="粘贴你的 Gemini API Key (AIza...)" />
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-mag primary" id="btnRunAiGenerate" style="flex:1;justify-content:center;">✨ 立即由 Gemini 生成下一关特训</button>
+        </div>
+
+        <div style="border-top:1px solid var(--line-hair);padding-top:14px;">
+          <label class="field-label">方式二：免 API Key 桥接（复制弱点 Prompt 发给任意 AI，再粘贴短文开练）</label>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button class="btn-mag" id="btnCopyWeakPrompt">复制我的 7 维弱点诊断 Prompt</button>
+          </div>
+          <textarea id="customTextInput" class="field-textarea" placeholder="或直接在此粘贴任意一段 40~120 字的中文短文，点击下方按钮立即转化为自然码特训关卡..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-mag" data-close="modalAi">取消</button>
+        <button class="btn-mag primary" id="btnLoadCustomText">将上方短文载入打字区</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 5：现实错词投喂箱
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalMistake">
+    <div class="modal-panel narrow">
+      <div class="modal-head">
+        <div class="modal-title">现实错词投喂箱</div>
+        <button class="modal-close" data-close="modalMistake">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:13px;color:var(--ink-secondary);">
+          平时微信聊天、写文档时经常打错哪个词？随手丢进来，AI 下次出题会自动编进短文里帮你反复攻克。
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="mistakeInput" class="field-input" placeholder="输入易错词，如：清静、认真、情况、仿佛（逗号或空格分隔）" />
+          <button class="btn-mag primary" id="btnAddMistake" style="white-space:nowrap;">添加</button>
+        </div>
+        <div>
+          <div class="field-label">当前错词池</div>
+          <div class="chip-wrap" id="mistakeChips"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-mag primary" data-close="modalMistake">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       弹窗 6：本轮练习结算摘要
+       ========================================================================= -->
+  <div class="modal-backdrop" id="modalReport">
+    <div class="modal-panel narrow">
+      <div class="modal-head">
+        <div class="modal-title">本轮校对完成</div>
+        <button class="modal-close" data-close="modalReport">✕</button>
+      </div>
+      <div class="modal-body" id="reportBody"></div>
+      <div class="modal-foot">
+        <button class="btn-mag" id="btnRepNextPreset">换下一篇短文</button>
+        <button class="btn-mag primary" id="btnRepAiNext">✨ AI 生成靶向下一关</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示容器 -->
+  <div class="toast-host" id="toastHost"></div>
+
+  <script>
+    /* =========================================================================
+       1. 20 篇轮换短文题库（每营 4 篇不重复）
+       ========================================================================= */
+    const PRESET_CORPUS = {
+      mixed: [
+        {
+          title: '综合摸底 · 晨间山谷漫步',
+          focus: '全维度语音与双拼键位盲区扫描',
+          text: '清晨阳光照进宁静的山谷，春风轻轻吹拂着青青的草地。老牛在田野间慢慢行走，远处的城市传来了清脆的钟声。我们整理好行装，沿着蜿蜒的小路继续向前出发。'
+        },
+        {
+          title: '综合摸底 · 深夜书房随笔',
+          focus: '高频易混声韵母与全盲打节奏测试',
+          text: '窗外下着淅淅沥沥的小雨，台灯在书桌上投下一圈温暖的光晕。翻开泛黄的笔记本，记录下今天思考的几个重要问题，保持专注才能把复杂的事情理顺。'
+        },
+        {
+          title: '综合摸底 · 机场候机见闻',
+          focus: '前后鼻音与平翘舌交替高频组合',
+          text: '广播里正在播报飞往南方城市的航班信息，大厅里人来人往却井然有序。旅客们提着轻便的行李箱穿过长廊，阳光透过巨大的玻璃幕墙洒满整个候机厅。'
+        },
+        {
+          title: '综合摸底 · 老街茶馆午后',
+          focus: '自然码跨排按键与常见模糊音混合',
+          text: '午后的老街格外安静，茶馆里飘出阵阵清香。几位老友围坐在木桌旁聊天喝茶，窗外的梧桐树叶随风沙沙作响，时光仿佛在这里放慢了脚步。'
+        }
+      ],
+      nasal: [
+        {
+          title: '前后鼻音特训 · 江南春夜',
+          focus: '重点攻克 in/ing · en/eng · an/ang 切换',
+          text: '今晚的星空格外明亮，清凉的晚风吹过安静的庭院。年轻的工程师正在认真检查新的程序版本，确保明天的项目能够顺利上线。'
+        },
+        {
+          title: '前后鼻音特训 · 金融中心晨会',
+          focus: '高频声旁「青/正/成/分/今」对比训练',
+          text: '清晨九点，金融中心的会议室里已经坐满了精英。大家针对今年的市场行情进行了深入分析，最终制定出一份严谨而清晰的运营方案。'
+        },
+        {
+          title: '前后鼻音特训 · 森林露营记',
+          focus: '易混词「真/正、进/经、反/放」密集强化',
+          text: '帐篷搭在茂密的松林边缘，篝火映红了每个人的脸庞。远方山顶的繁星闪烁不停，大家静静倾听着虫鸣与山泉流淌的声音，心情无比放松。'
+        },
+        {
+          title: '前后鼻音特训 · 陶瓷工坊匠心',
+          focus: '复杂声母配前后鼻音连击',
+          text: '匠人双手捧起温润的青瓷坯体，神情专注地调整着转盘速度。经过千百次反复试验与烧制，这件造型灵动的作品终于呈现出晶莹的光泽。'
+        }
+      ],
+      retroflex: [
+        {
+          title: '平翘舌特训 · 制造车间巡检',
+          focus: '重点攻克 z/zh (V) · c/ch (I) · s/sh (U) 转换',
+          text: '这座现代化的智能制造工厂正在高速运转。工程师仔细检查着每一处传感器装置，确保整条生产线在十小时内保持零失误输出。'
+        },
+        {
+          title: '平翘舌特训 · 城市书店一角',
+          focus: '高频平翘舌连续交替词组',
+          text: '周末的下午，不少读者坐在书店角落里静静阅读。书架上整齐排列着历史传记与自然科学著作，窗外车水马龙丝毫没有打扰这里的宁静。'
+        },
+        {
+          title: '平翘舌特训 · 厨房烟火日常',
+          focus: '日常高频动词与名词平翘舌辨析',
+          text: '厨师熟练地切好新鲜食材，热锅下油爆炒出诱人的香气。灶台上的砂锅正咕嘟咕嘟冒着热气，一桌色香味俱全的家常菜很快就端上了餐桌。'
+        },
+        {
+          title: '平翘舌特训 · 山川摄影采风',
+          focus: '双拼 V/I/U 声母键肌肉记忆巩固',
+          text: '摄影师背着沉重的三脚架登上山顶，等待日出时分的第一缕曙光。云海在脚下翻涌舒展，快门声清脆地记录下这壮丽而真实的瞬间。'
+        }
+      ],
+      nlfh: [
+        {
+          title: 'n/l & f/h 特训 · 南方湖畔之旅',
+          focus: '重点攻克 n/l 鼻边音与 f/h 唇齿音混淆',
+          text: '南方的湖畔风景如画，微风拂过绿色的柳枝，泛起层层波浪。老农划着小船穿过荷花丛，岸边的旅人纷纷拿起相机留念。'
+        },
+        {
+          title: 'n/l & f/h 特训 · 航班飞行日志',
+          focus: '高频词「南/兰、飞/灰、化/发、年/连」对比',
+          text: '飞机缓缓爬升穿过厚厚的云层，舷窗外是一片灿烂的蓝天。乘务员微笑着为旅客送上热茶与毛毯，温暖的服务让漫长的飞行变得十分舒适。'
+        },
+        {
+          title: 'n/l & f/h 特训 · 花园暖房养护',
+          focus: '易混声母快速切换节奏训练',
+          text: '花房里摆满了各式各样的兰花与多肉植物，阳光透过玻璃顶棚均匀洒下。园丁每天按时浇水松土，悉心呵护着每一株嫩绿的新芽。'
+        },
+        {
+          title: 'n/l & f/h 特训 · 乡村年货集市',
+          focus: '生活高频词汇集中纠偏',
+          text: '腊月里的集市热闹非凡，红灯笼挂满了街道两旁。乡亲们忙着挑选新鲜的水果和干货，欢声笑语回荡在寒冷却充满希望的空气里。'
+        }
+      ],
+      zrm_keys: [
+        {
+          title: '自然码盲区特训 · 远洋航行日志',
+          focus: '专项强化 üe(T) · uai/ing(Y) · uang/iang(D) · ong/iong(S)',
+          text: '明亮的月光洒在宽广的海面上，远洋货轮正朝着既定航向破浪前行。船员们轮流值班观察罗盘与气象云图，共同守护着这段漫长的航程。'
+        },
+        {
+          title: '自然码盲区特训 · 校园科技竞赛',
+          focus: '高频复杂韵母键位映射强化',
+          text: '全国大学生机器人竞赛在体育馆隆重举行，来自各地的优秀团队同台竞技。队员们沉着冷静地调试程序，精准完成了每一项高难度挑战。'
+        },
+        {
+          title: '自然码盲区特训 · 雪夜铁路站点',
+          focus: '易忘双拼键位组合「X+T / Q+W / K+S / L+D」',
+          text: '大雪纷飞的夜晚，北方小站的信号灯在寒风中闪烁着微光。列车准点停靠在站台旁，旅客们裹紧大衣快步走下车厢，奔向温暖的灯光。'
+        },
+        {
+          title: '自然码盲区特训 · 博物馆文物修复',
+          focus: '全键盘韵母分布平衡练习',
+          text: '修复师戴着白手套，在柔和的冷光源下仔细清理青铜器表面的锈迹。每一道古老的纹路都承载着岁月的记忆，需要极大的耐心与专业功底。'
+        }
+      ]
+    };
+
+    const corpusHistoryIndex = { mixed: -1, nasal: -1, retroflex: -1, nlfh: -1, zrm_keys: -1 };
+
+    /* =========================================================================
+       2. 自然码双拼严格映射引擎 + 多音字全解析 + 启动自检
+       ========================================================================= */
+    const ZRM_INITIAL_MAP = {
+      zh: 'v', ch: 'i', sh: 'u',
+      b: 'b', p: 'p', m: 'm', f: 'f',
+      d: 'd', t: 't', n: 'n', l: 'l',
+      g: 'g', k: 'k', h: 'h',
+      j: 'j', q: 'q', x: 'x',
+      r: 'r', z: 'z', c: 'c', s: 's',
+      y: 'y', w: 'w'
+    };
+
+    const ZRM_FINAL_MAP = {
+      a: 'a', o: 'o', e: 'e', i: 'i', u: 'u', v: 'v',
+      ai: 'l', ei: 'z', ui: 'v', ao: 'k', ou: 'b', iu: 'q',
+      ie: 'x', ue: 't', ve: 't', er: 'r',
+      an: 'j', en: 'f', in: 'n', un: 'p', vn: 'p',
+      ang: 'h', eng: 'g', ing: 'y', ong: 's',
+      ia: 'w', iao: 'c', ian: 'm', iang: 'd', iong: 's',
+      ua: 'w', uo: 'o', uai: 'y', uan: 'r', van: 'r', uang: 'd'
+    };
+
+    const KEYBOARD_ROWS = [
+      ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+      ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      ['z', 'x', 'c', 'v', 'b', 'n', 'm']
+    ];
+
+    const KEY_LABELS = {
+      q: { sub: 'iu', sh: '' },
+      w: { sub: 'ia ua', sh: '' },
+      e: { sub: 'e', sh: '' },
+      r: { sub: 'uan er', sh: '' },
+      t: { sub: 'üe', sh: '' },
+      y: { sub: 'uai ing', sh: '' },
+      u: { sub: 'u', sh: 'sh' },
+      i: { sub: 'i', sh: 'ch' },
+      o: { sub: 'o uo', sh: '' },
+      p: { sub: 'un', sh: '' },
+      a: { sub: 'a', sh: '' },
+      s: { sub: 'ong iong', sh: '' },
+      d: { sub: 'uang iang', sh: '' },
+      f: { sub: 'en', sh: '' },
+      g: { sub: 'eng', sh: '' },
+      h: { sub: 'ang', sh: '' },
+      j: { sub: 'an', sh: '' },
+      k: { sub: 'ao', sh: '' },
+      l: { sub: 'ai', sh: '' },
+      z: { sub: 'ei', sh: '' },
+      x: { sub: 'ie', sh: '' },
+      c: { sub: 'iao', sh: '' },
+      v: { sub: 'ui ü', sh: 'zh' },
+      b: { sub: 'ou', sh: '' },
+      n: { sub: 'in', sh: '' },
+      m: { sub: 'ian', sh: '' }
+    };
+
+    // QWERTY 键盘物理邻接表（用于判断相邻键误触）
+    const KEY_ADJACENCY = {
+      q: 'wa', w: 'qeas', e: 'wrds', r: 'etfd', t: 'rygf', y: 'tuhg', u: 'yijh', i: 'uokj', o: 'iplk', p: 'ol',
+      a: 'qwsz', s: 'wedxza', d: 'erfcxs', f: 'rtgvcd', g: 'tyhbvf', h: 'yujnbg', j: 'uikmnh', k: 'iolmj', l: 'opk',
+      z: 'asx', x: 'zsdc', c: 'xdfv', v: 'cfgb', b: 'vghn', n: 'bhjm', m: 'njk'
+    };
+
+    function splitSyllable(rawPinyin) {
+      let py = String(rawPinyin || '').toLowerCase().trim()
+        .replace(/[āáǎà]/g, 'a').replace(/[ōóǒò]/g, 'o').replace(/[ēéěè]/g, 'e')
+        .replace(/[īíǐì]/g, 'i').replace(/[ūúǔù]/g, 'u').replace(/[ǖǘǚǜü]/g, 'v')
+        .replace(/[^a-zv]/g, '');
+      if (!py) return null;
+
+      // 零声母音节
+      if (['a', 'o', 'e', 'ai', 'ei', 'ao', 'ou', 'an', 'en', 'ang', 'eng', 'er'].includes(py)) {
+        return { initial: '', final: py, full: py };
+      }
+
+      // y 开头整体认读与特殊音节
+      if (py.startsWith('y')) {
+        if (py === 'yi') return { initial: 'y', final: 'i', full: py };
+        if (py === 'yin') return { initial: 'y', final: 'in', full: py };
+        if (py === 'ying') return { initial: 'y', final: 'ing', full: py };
+        if (py === 'yu') return { initial: 'y', final: 'u', full: py };
+        if (py === 'yue') return { initial: 'y', final: 've', full: py };
+        if (py === 'yuan') return { initial: 'y', final: 'van', full: py };
+        if (py === 'yun') return { initial: 'y', final: 'vn', full: py };
+        if (py === 'ye') return { initial: 'y', final: 'e', full: py };
+        return { initial: 'y', final: py.slice(1), full: py };
+      }
+
+      // w 开头特殊音节
+      if (py.startsWith('w')) {
+        if (py === 'wu') return { initial: 'w', final: 'u', full: py };
+        return { initial: 'w', final: py.slice(1), full: py };
+      }
+
+      // 翘舌双字母声母
+      let initial = '';
+      let final = py;
+      for (const sh of ['zh', 'ch', 'sh']) {
+        if (py.startsWith(sh)) {
+          initial = sh;
+          final = py.slice(2);
+          break;
+        }
+      }
+      if (!initial) {
+        initial = py[0];
+        final = py.slice(1);
+      }
+
+      // j/q/x 遇 u 实为 ü 系韵母
+      if (['j', 'q', 'x'].includes(initial)) {
+        if (final === 'v') final = 'u';
+        else if (final === 'ue') final = 've';
+        else if (final === 'uan') final = 'van';
+        else if (final === 'un') final = 'vn';
+      }
+
+      return { initial, final, full: py };
+    }
+
+    function pinyinToZrm(rawPinyin) {
+      const parsed = splitSyllable(rawPinyin);
+      if (!parsed) return null;
+      const { initial, final, full } = parsed;
+
+      // 自然码零声母规则：单字母双写(a->aa)，双字母直打(an->an)，三字母首字母+韵母键(ang->ah)
+      if (!initial) {
+        if (full.length === 1) return { code: full + full, initial: '', final: full, full };
+        if (full.length === 2) return { code: full, initial: '', final: full, full };
+        const fKey = ZRM_FINAL_MAP[full];
+        return fKey ? { code: full[0] + fKey, initial: '', final: full, full } : null;
+      }
+
+      const iKey = ZRM_INITIAL_MAP[initial];
+      const fKey = ZRM_FINAL_MAP[final];
+      if (!iKey || !fKey) return null;
+      return { code: iKey + fKey, initial, final, full };
+    }
+
+    // 启动确定性自检断言
+    (function runSelfTest() {
+      const cases = [
+        ['kong', 'ks'], ['jing', 'jy'], ['jin', 'jn'], ['yue', 'yt'],
+        ['yuan', 'yr'], ['xue', 'xt'], ['qu', 'qu'], ['lve', 'lt'],
+        ['ang', 'ah'], ['an', 'an'], ['a', 'aa'], ['ye', 'ye'],
+        ['zhong', 'vs'], ['chong', 'is'], ['shuang', 'ud']
+      ];
+      for (const [py, exp] of cases) {
+        const res = pinyinToZrm(py);
+        if (!res || res.code !== exp) {
+          console.error('[ZRM SelfTest Failed]', py, 'expected', exp, 'got', res);
+        }
+      }
+    })();
+
+    function getAllValidReadings(char, primaryTonePy, primaryPlainPy) {
+      const readingsMap = new Map();
+
+      const addReading = (toneStr, plainStr) => {
+        const cleanPlain = String(plainStr || '')
+          .replace(/[ǖǘǚǜü]/g, 'v')
+          .replace(/[^\x00-\x7F]/g, '')
+          .trim();
+        const zrm = pinyinToZrm(cleanPlain);
+        if (zrm && /^[a-z]{2}$/.test(zrm.code) && !readingsMap.has(zrm.code)) {
+          readingsMap.set(zrm.code, {
+            code: zrm.code,
+            tonePy: String(toneStr || cleanPlain).trim(),
+            plainPy: zrm.full,
+            initial: zrm.initial,
+            final: zrm.final
+          });
+        }
+      };
+
+      addReading(primaryTonePy, primaryPlainPy);
+
+      if (window.pinyinPro && typeof window.pinyinPro.pinyin === 'function') {
+        try {
+          const rawTones = window.pinyinPro.pinyin(char, { multiple: true, type: 'array' });
+          const rawPlains = window.pinyinPro.pinyin(char, { multiple: true, toneType: 'none', type: 'array' });
+          const allTones = Array.isArray(rawTones) ? rawTones : String(rawTones || '').split(/\s+/);
+          const allPlains = Array.isArray(rawPlains) ? rawPlains : String(rawPlains || '').split(/\s+/);
+          for (let i = 0; i < allPlains.length; i++) {
+            if (allPlains[i]) addReading(allTones[i] || allPlains[i], allPlains[i]);
+          }
+        } catch (e) {}
+      }
+
+      return Array.from(readingsMap.values());
+    }
+
+    function parseTextToTokens(text) {
+      const safeText = String(text || '').replace(/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+      let plainArr = [];
+      let toneArr = [];
+
+      if (window.pinyinPro && typeof window.pinyinPro.pinyin === 'function') {
+        try {
+          const resPlain = window.pinyinPro.pinyin(safeText, { toneType: 'none', type: 'array' });
+          const resTone = window.pinyinPro.pinyin(safeText, { type: 'array' });
+          plainArr = Array.isArray(resPlain) ? resPlain : [];
+          toneArr = Array.isArray(resTone) ? resTone : [];
+        } catch (e) {
+          plainArr = [];
+          toneArr = [];
+        }
+      }
+
+      const result = [];
+      for (let i = 0; i < safeText.length; i++) {
+        const ch = safeText[i];
+        if (/[\u4e00-\u9fa5]/.test(ch)) {
+          let py = (plainArr[i] || '').toLowerCase().replace(/[ǖǘǚǜü]/g, 'v');
+          let tonePy = toneArr[i] || py;
+          if (!py && window.pinyinPro) {
+            try {
+              py = window.pinyinPro.pinyin(ch, { toneType: 'none' }).toLowerCase().replace(/[ǖǘǚǜü]/g, 'v');
+              tonePy = window.pinyinPro.pinyin(ch);
+            } catch (e) {}
+          }
+          const zrm = pinyinToZrm(py);
+          if (zrm) {
+            result.push({
+              char: ch,
+              isHan: true,
+              pinyin: zrm.full,
+              tonePinyin: tonePy,
+              initial: zrm.initial,
+              final: zrm.final,
+              code: zrm.code,
+              validReadings: getAllValidReadings(ch, tonePy, py)
+            });
+            continue;
+          }
+        }
+        result.push({ char: ch, isHan: false });
+      }
+      return result;
+    }
+
+    /* =========================================================================
+       3. 长期记忆与 7 维病根数据持久化 (localStorage)
+       ========================================================================= */
+    const STORAGE_KEY = 'zrm_pulse_mentor_v3_clean';
+
+    const DIAG_DIMENSIONS = {
+      nasal:     { name: '前后鼻音混淆', group: 'phonetic', camp: 'nasal',     desc: 'in/ing · en/eng · an/ang 分不清' },
+      retroflex: { name: '平翘舌混淆',   group: 'phonetic', camp: 'retroflex', desc: 'z/zh(V) · c/ch(I) · s/sh(U) 混淆' },
+      nlfh:      { name: 'n/l & f/h 混淆', group: 'phonetic', camp: 'nlfh',    desc: '鼻边音 n/l 或唇齿音 f/h 混淆' },
+      adjacent:  { name: '相邻键物理手滑', group: 'motor',   camp: 'mixed',    desc: '脑子想对了，但手指按偏到相邻键' },
+      zrm_map:   { name: '自然码韵母盲区', group: 'motor',   camp: 'zrm_keys', desc: '声母正确，但韵母键位映射未熟' },
+      transpose: { name: '左右手抢跑倒序', group: 'motor',   camp: 'mixed',    desc: '两键顺序按反（如把 ks 打成 sk）' },
+      fullpy:    { name: '全拼习惯干扰',   group: 'motor',   camp: 'zrm_keys', desc: '下意识按了全拼字母（如 zh 按 z）' }
+    };
+
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function createDefaultStore() {
+      return {
+        theme: 'light',
+        soundMode: 'mahjong',
+        geminiKey: '',
+        keyStats: {},      // { k: { ok, err, totalMs, count } }
+        diagStats: {
+          nasal:     { count: 0, examples: [] },
+          retroflex: { count: 0, examples: [] },
+          nlfh:      { count: 0, examples: [] },
+          adjacent:  { count: 0, examples: [] },
+          zrm_map:   { count: 0, examples: [] },
+          transpose: { count: 0, examples: [] },
+          fullpy:    { count: 0, examples: [] }
+        },
+        charMemory: {},    // { char: { err, streakOk, lastPy, lastCode } }
+        dailyHistory: {},  // { 'YYYY-MM-DD': { sessions, chars, correct, wrong, wpmSum } }
+        aiMemos: [],       // [{ date, text }]
+        customMistakes: ['清静', '认真', '情况', '仿佛']
+      };
+    }
+
+    function loadStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultStore();
+        const parsed = JSON.parse(raw);
+        const def = createDefaultStore();
+        return {
+          ...def,
+          ...parsed,
+          diagStats: { ...def.diagStats, ...(parsed.diagStats || {}) }
+        };
+      } catch (e) {
+        return createDefaultStore();
+      }
+    }
+
+    let store = loadStore();
+
+    function saveStore() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+       4. 7 维深度病根诊断算法（彻底分清“没学好拼音” vs “手滑/没记牢键位”）
+       ========================================================================= */
+    function isAdjacentKey(a, b) {
+      return Boolean(a && b && KEY_ADJACENCY[a] && KEY_ADJACENCY[a].includes(b));
+    }
+
+    function recordDiagStat(dimKey, exampleStr) {
+      if (!store.diagStats[dimKey]) store.diagStats[dimKey] = { count: 0, examples: [] };
+      store.diagStats[dimKey].count++;
+      if (exampleStr && !store.diagStats[dimKey].examples.includes(exampleStr)) {
+        store.diagStats[dimKey].examples.unshift(exampleStr);
+        if (store.diagStats[dimKey].examples.length > 8) {
+          store.diagStats[dimKey].examples.pop();
+        }
+      }
+      saveStore();
+      updateDiagAlertDot();
+    }
+
+    function diagnoseError(target, typedCode) {
+      const exp = target.code;
+      const e1 = exp[0], e2 = exp[1];
+      const t1 = typedCode[0], t2 = typedCode[1];
+      const toneStr = target.tonePinyin || target.pinyin;
+      const exLabel = `${target.char}(${toneStr} ${exp.toUpperCase()}≠${typedCode.toUpperCase()})`;
+
+      // 1. 抢跑倒序（两键刚好按反）
+      if (t1 === e2 && t2 === e1 && e1 !== e2) {
+        recordDiagStat('transpose', exLabel);
+        return {
+          badge: '抢跑倒序',
+          badgeClass: 'badge-habit',
+          title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+          tip: '声母与韵母键按反了，先稳住左手声母再落右手韵母。'
+        };
+      }
+
+      // 2. 前后鼻音混淆（声母相同，韵母恰好是 in/ing, en/eng, an/ang 互换）
+      const nasalPairs = [['n', 'y', 'in / ing'], ['f', 'g', 'en / eng'], ['j', 'h', 'an / ang']];
+      if (t1 === e1) {
+        for (const [kFront, kBack, pairLabel] of nasalPairs) {
+          if ((e2 === kFront && t2 === kBack) || (e2 === kBack && t2 === kFront)) {
+            const isShouldFront = e2 === kFront;
+            recordDiagStat('nasal', exLabel);
+            return {
+              badge: `前后鼻音 · ${pairLabel}`,
+              badgeClass: 'badge-phonetic',
+              title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+              tip: isShouldFront
+                ? `这是前鼻音（键 ${kFront.toUpperCase()}）：收尾时舌尖顶住上牙龈，声音偏扁短促。`
+                : `这是后鼻音（键 ${kBack.toUpperCase()}）：舌尖放松下沉、舌根后抬，喉咙后部共鸣。`
+            };
+          }
+        }
+      }
+
+      // 3. 平翘舌混淆（韵母相同，声母是 z/v, c/i, s/u 互换）
+      const retroPairs = [['z', 'v', 'z / zh(V)'], ['c', 'i', 'c / ch(I)'], ['s', 'u', 's / sh(U)']];
+      if (t2 === e2) {
+        for (const [kFlat, kCurl, pairLabel] of retroPairs) {
+          if ((e1 === kFlat && t1 === kCurl) || (e1 === kCurl && t1 === kFlat)) {
+            const isShouldCurl = e1 === kCurl;
+            recordDiagStat('retroflex', exLabel);
+            return {
+              badge: `平翘舌 · ${pairLabel}`,
+              badgeClass: 'badge-phonetic',
+              title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+              tip: isShouldCurl
+                ? `这是翘舌音（键 ${kCurl.toUpperCase()}）：舌尖向硬腭前部翘起。`
+                : `这是平舌音（键 ${kFlat.toUpperCase()}）：舌尖平伸轻抵上下门齿背。`
+            };
+          }
+        }
+
+        // 4. n/l 与 f/h 混淆
+        if ((e1 === 'n' && t1 === 'l') || (e1 === 'l' && t1 === 'n')) {
+          recordDiagStat('nlfh', exLabel);
+          return {
+            badge: '鼻边音 · n / l',
+            badgeClass: 'badge-phonetic',
+            title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+            tip: e1 === 'n'
+              ? '这是鼻音 n：捏住鼻子发不出声，气流从鼻腔透出。'
+              : '这是边音 l：舌尖弹开，气流从舌头两侧畅通流出。'
+          };
+        }
+        if ((e1 === 'f' && t1 === 'h') || (e1 === 'h' && t1 === 'f')) {
+          recordDiagStat('nlfh', exLabel);
+          return {
+            badge: '唇齿音 · f / h',
+            badgeClass: 'badge-phonetic',
+            title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+            tip: e1 === 'f'
+              ? '这是唇齿音 f：上门牙轻轻咬住下嘴唇摩擦出气。'
+              : '这是舌根音 h：嘴唇不碰牙齿，气流直接从喉咙呼出。'
+          };
+        }
+      }
+
+      // 5. 全拼习惯干扰（如 zh/ch/sh 下意识打了 z/c/s 或首韵母字母）
+      if (['zh', 'ch', 'sh'].includes(target.initial) && t1 === target.initial[0]) {
+        recordDiagStat('fullpy', exLabel);
+        return {
+          badge: '全拼习惯干扰',
+          badgeClass: 'badge-habit',
+          title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+          tip: `自然码翘舌声母直接敲单键：zh→V · ch→I · sh→U，不要按 ${t1.toUpperCase()}。`
+        };
+      }
+
+      // 6. 物理相邻键手滑
+      if ((t1 === e1 && isAdjacentKey(e2, t2)) || (t2 === e2 && isAdjacentKey(e1, t1))) {
+        recordDiagStat('adjacent', exLabel);
+        const slipped = t1 === e1 ? `${t2.toUpperCase()}→${e2.toUpperCase()}` : `${t1.toUpperCase()}→${e1.toUpperCase()}`;
+        return {
+          badge: '相邻键手滑',
+          badgeClass: 'badge-motor',
+          title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+          tip: `大概率不是拼音问题，而是手指偏移到了相邻键（误触 ${slipped}）。`
+        };
+      }
+
+      // 7. 自然码韵母键位盲区
+      recordDiagStat('zrm_map', exLabel);
+      const labelInfo = KEY_LABELS[e2] ? KEY_LABELS[e2].sub : e2;
+      return {
+        badge: '自然码键位盲区',
+        badgeClass: 'badge-motor',
+        title: `${target.char} ${toneStr} [${exp.toUpperCase()}] ≠ [${typedCode.toUpperCase()}]`,
+        tip: `强化自然码韵母映射：键 ${e2.toUpperCase()} = [${labelInfo}]，已为你点亮底部对应键位。`
+      };
+    }
+
+    /* =========================================================================
+       5. 零延迟大陆普通话语音引擎（错字秒读两遍） + 机械键盘音效
+       ========================================================================= */
+    class TeacherAudioEngine {
+      constructor() {
+        this.rate = 0.9;
+        this.zhVoice = null;
+        this.loadVoice();
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.onvoiceschanged = () => this.loadVoice();
+        }
+      }
+
+      loadVoice() {
+        if (!('speechSynthesis' in window)) return;
+        const voices = window.speechSynthesis.getVoices() || [];
+        // 严格优先挑选大陆普通话清晰女声
+        this.zhVoice =
+          voices.find(v => /zh[-_]CN/i.test(v.lang) && /(Xiaoxiao|Xiaoyi|Ting-Ting|Tingting|Huihui|Google 普通话)/i.test(v.name)) ||
+          voices.find(v => /zh[-_]CN/i.test(v.lang)) ||
+          voices.find(v => /^zh/i.test(v.lang)) ||
+          null;
+      }
+
+      stop() {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      }
+
+      // 打错字时秒响，干脆利落只读两遍
+      speakTwiceImmediate(char) {
+        if (!char || !('speechSynthesis' in window)) return;
+        this.stop();
+        try {
+          const u = new SpeechSynthesisUtterance(`${char}，${char}`);
+          u.lang = 'zh-CN';
+          u.rate = this.rate;
+          u.pitch = 1.02;
+          if (this.zhVoice) u.voice = this.zhVoice;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+
+      speakLessonText(text) {
+        if (!text || !('speechSynthesis' in window)) return;
+        this.stop();
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'zh-CN';
+          u.rate = this.rate;
+          if (this.zhVoice) u.voice = this.zhVoice;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    }
+
+    const teacherAudio = new TeacherAudioEngine();
+    let audioCtx = null;
+
+    function playKeySound(isError = false) {
+      if (store.soundMode === 'mute') return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        if (isError) {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(78, now + 0.11);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.13);
+          return;
+        }
+
+        if (store.soundMode === 'mahjong') {
+          osc.type = 'triangle';
+          const f = 250 + Math.random() * 35;
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(92, now + 0.045);
+          gain.gain.setValueAtTime(0.20, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+        } else {
+          osc.type = 'sine';
+          const f = 510 + Math.random() * 40;
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.03);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+        }
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.06);
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+       6. 核心状态与打字舞台渲染
+       ========================================================================= */
+    let currentCategory = 'mixed';
+    let currentArticleItem = null;
+    let tokens = [];
+    let cursorIdx = 0;
+    let inputBuffer = '';
+    let wordStartTime = 0;
+    let sessionStats = { correct: 0, wrong: 0, startTime: 0, chars: [], wrongChars: [] };
+    let isSessionFinished = false;
+    let showPinyinHint = false;
+    let wrongIndices = new Set();
+    let altReadingMap = new Map();
+    let lastWrongChar = '';
+    let zenTimer = null;
+
+    function showToast(msg) {
+      const host = document.getElementById('toastHost');
+      const el = document.createElement('div');
+      el.className = 'toast-item';
+      el.textContent = msg;
+      host.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 2400);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('open');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    }
+
+    function anyModalOpen() {
+      return Boolean(document.querySelector('.modal-backdrop.open'));
+    }
+
+    function setZenMode(active) {
+      const shell = document.getElementById('appShell');
+      if (active) {
+        shell.classList.add('zen-active');
+        clearTimeout(zenTimer);
+        zenTimer = setTimeout(() => shell.classList.remove('zen-active'), 2600);
+      } else {
+        clearTimeout(zenTimer);
+        shell.classList.remove('zen-active');
+      }
+    }
+
+    function selectNextArticleIndex(cat) {
+      const list = PRESET_CORPUS[cat] || PRESET_CORPUS.mixed;
+      if (list.length <= 1) return 0;
+      const prev = corpusHistoryIndex[cat] ?? -1;
+      const next = (prev + 1) % list.length;
+      corpusHistoryIndex[cat] = next;
+      return next;
+    }
+
+    function loadArticle(cat, customItem = null) {
+      currentCategory = cat;
+      const list = PRESET_CORPUS[cat] || PRESET_CORPUS.mixed;
+      const item = customItem || list[selectNextArticleIndex(cat)];
+      currentArticleItem = item;
+
+      // 更新顶部营地按钮高亮
+      document.querySelectorAll('#campNav .camp-btn').forEach(btn => {
+        btn.classList.toggle('active', !customItem && btn.dataset.cat === cat);
+      });
+
+      tokens = parseTextToTokens(item.text);
+      cursorIdx = 0;
+      inputBuffer = '';
+      isSessionFinished = false;
+      wrongIndices.clear();
+      altReadingMap.clear();
+      lastWrongChar = '';
+      sessionStats = { correct: 0, wrong: 0, startTime: 0, chars: [], wrongChars: [] };
+
+      while (cursorIdx < tokens.length && !tokens[cursorIdx].isHan) cursorIdx++;
+      wordStartTime = performance.now();
+
+      document.getElementById('articleTitle').textContent = item.title;
+      document.getElementById('articleFocus').textContent = item.focus || '';
+      const bar = document.getElementById('diagBar');
+      bar.style.opacity = '0';
+      bar.style.transform = 'translateY(4px)';
+
+      teacherAudio.stop();
+      setZenMode(false);
+      renderStage();
+      updateKeyboardHeatmap();
+      updateLiveMetrics();
+    }
+
+    function renderStage() {
+      const container = document.getElementById('typingStage');
+      container.innerHTML = '';
+      const totalHan = tokens.filter(t => t.isHan).length;
+      let doneHan = 0;
+
+      tokens.forEach((t, idx) => {
+        if (!t.isHan) {
+          const span = document.createElement('span');
+          span.className = 'char-punct';
+          span.textContent = t.char;
+          container.appendChild(span);
+          return;
+        }
+
+        const unit = document.createElement('span');
+        unit.className = 'char-unit';
+        unit.id = `char-unit-${idx}`;
+
+        let stateClass = 'char-pending';
+        if (idx < cursorIdx) {
+          stateClass = 'char-done';
+          doneHan++;
+        } else if (idx === cursorIdx && !isSessionFinished) {
+          stateClass = 'char-active';
+        }
+        if (wrongIndices.has(idx)) {
+          stateClass += ' char-wrong';
+        }
+
+        const isWrong = wrongIndices.has(idx);
+        const isAlt = altReadingMap.has(idx);
+        const showTopPy = isWrong || isAlt || showPinyinHint;
+
+        const pyEl = document.createElement('span');
+        pyEl.className = 'char-py';
+        pyEl.style.opacity = showTopPy ? '1' : '0';
+        if (isWrong) {
+          pyEl.style.color = 'var(--vermilion)';
+          pyEl.textContent = `${t.tonePinyin || t.pinyin} ${t.code.toUpperCase()}`;
+        } else if (isAlt) {
+          pyEl.style.color = 'var(--indigo)';
+          pyEl.textContent = altReadingMap.get(idx);
+        } else if (showPinyinHint) {
+          pyEl.style.color = 'var(--ink-muted)';
+          pyEl.textContent = t.code.toUpperCase();
+        } else {
+          pyEl.innerHTML = '&nbsp;';
+        }
+
+        const box = document.createElement('span');
+        box.className = `char-box ${stateClass}`;
+        box.textContent = t.char;
+
+        if (idx === cursorIdx && !isSessionFinished) {
+          const slots = document.createElement('span');
+          slots.className = 'key-slots';
+          slots.innerHTML = `
+            <span class="key-dot ${inputBuffer.length >= 1 ? 'filled' : ''}"></span>
+            <span class="key-dot ${inputBuffer.length >= 2 ? 'filled' : ''}"></span>
+          `;
+          box.appendChild(slots);
+        }
+
+        unit.appendChild(pyEl);
+        unit.appendChild(box);
+        container.appendChild(unit);
+      });
+
+      const pct = totalHan > 0 ? Math.round((doneHan / totalHan) * 100) : 0;
+      document.getElementById('stageProgressFill').style.width = `${pct}%`;
+      document.getElementById('progressText').textContent = `${doneHan} / ${totalHan}`;
+
+      const activeEl = document.getElementById(`char-unit-${cursorIdx}`);
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function updateLiveMetrics() {
+      const totalTried = sessionStats.correct + sessionStats.wrong;
+      const acc = totalTried > 0 ? Math.round((sessionStats.correct / totalTried) * 100) : 100;
+      document.getElementById('accText').textContent = `${acc}%`;
+
+      if (sessionStats.startTime > 0 && sessionStats.chars.length > 0) {
+        const mins = Math.max((performance.now() - sessionStats.startTime) / 60000, 0.02);
+        const wpm = Math.round(sessionStats.chars.length / mins);
+        document.getElementById('wpmText').textContent = String(wpm);
+      } else {
+        document.getElementById('wpmText').textContent = '0';
+      }
+    }
+
+    function recordKeyStat(k, isOk, ms) {
+      if (!store.keyStats[k]) store.keyStats[k] = { ok: 0, err: 0, totalMs: 0, count: 0 };
+      const st = store.keyStats[k];
+      if (isOk) st.ok++;
+      else st.err++;
+      st.totalMs += Math.min(ms, 4000);
+      st.count++;
+    }
+
+    function recordCharMemory(char, isOk, tonePy, code) {
+      if (!store.charMemory[char]) {
+        store.charMemory[char] = { err: 0, streakOk: 0, lastPy: tonePy, lastCode: code };
+      }
+      const m = store.charMemory[char];
+      m.lastPy = tonePy;
+      m.lastCode = code;
+      if (isOk) {
+        m.streakOk = (m.streakOk || 0) + 1;
+      } else {
+        m.err = (m.err || 0) + 1;
+        m.streakOk = 0;
+      }
+    }
+
+    function showDiagnosis(diag) {
+      const bar = document.getElementById('diagBar');
+      const badge = document.getElementById('diagBadge');
+      badge.className = `diag-badge ${diag.badgeClass}`;
+      badge.textContent = diag.badge;
+      document.getElementById('diagTitle').textContent = diag.title;
+      document.getElementById('diagTip').textContent = diag.tip;
+      bar.style.opacity = '1';
+      bar.style.transform = 'translateY(0)';
+    }
+
+    function handleLetterKey(key) {
+      if (isSessionFinished || cursorIdx >= tokens.length) return;
+      const target = tokens[cursorIdx];
+      if (!target || !target.isHan) return;
+
+      if (sessionStats.startTime === 0) sessionStats.startTime = performance.now();
+      setZenMode(true);
+      flashKeyboardKey(key);
+
+      inputBuffer += key;
+      if (inputBuffer.length === 1) {
+        playKeySound(false);
+        renderStage();
+        return;
+      }
+
+      const typedCode = inputBuffer.slice(0, 2);
+      const elapsedMs = Math.round(performance.now() - wordStartTime);
+      const validList = target.validReadings || [{
+        code: target.code,
+        tonePy: target.tonePinyin || target.pinyin,
+        plainPy: target.pinyin,
+        initial: target.initial,
+        final: target.final
+      }];
+
+      const matched = validList.find(r => r.code === typedCode);
+
+      if (matched) {
+        playKeySound(false);
+        teacherAudio.stop();
+        recordKeyStat(typedCode[0], true, elapsedMs * 0.5);
+        recordKeyStat(typedCode[1], true, elapsedMs * 0.5);
+
+        if (!wrongIndices.has(cursorIdx)) {
+          sessionStats.correct++;
+          recordCharMemory(target.char, true, target.tonePinyin || target.pinyin, target.code);
+        }
+
+        if (matched.code !== target.code) {
+          altReadingMap.set(cursorIdx, matched.tonePy);
+          showDiagnosis({
+            badge: '多音字通融',
+            badgeClass: 'badge-habit',
+            title: `${target.char} · 按「${matched.tonePy}」通过`,
+            tip: `本句语境推荐读「${target.tonePinyin || target.pinyin}」[${target.code.toUpperCase()}]`
+          });
+        } else {
+          const bar = document.getElementById('diagBar');
+          bar.style.opacity = '0';
+          bar.style.transform = 'translateY(4px)';
+        }
+
+        sessionStats.chars.push({ char: target.char, code: matched.code, ms: elapsedMs });
+        inputBuffer = '';
+        cursorIdx++;
+        while (cursorIdx < tokens.length && !tokens[cursorIdx].isHan) cursorIdx++;
+        wordStartTime = performance.now();
+
+        saveStore();
+        updateKeyboardHeatmap();
+        updateLiveMetrics();
+
+        if (cursorIdx >= tokens.length) {
+          finishSession();
+        } else {
+          renderStage();
+        }
+      } else {
+        playKeySound(true);
+        wrongIndices.add(cursorIdx);
+        sessionStats.wrong++;
+        if (!sessionStats.wrongChars.includes(target.char)) {
+          sessionStats.wrongChars.push(target.char);
+        }
+
+        recordKeyStat(target.code[0], false, elapsedMs * 0.5);
+        recordKeyStat(target.code[1], false, elapsedMs * 0.5);
+        recordCharMemory(target.char, false, target.tonePinyin || target.pinyin, target.code);
+
+        const diag = diagnoseError(target, typedCode);
+        showDiagnosis(diag);
+        lastWrongChar = target.char;
+
+        // 秒读两遍错字标准普通话
+        teacherAudio.speakTwiceImmediate(target.char);
+
+        inputBuffer = '';
+        renderStage();
+
+        const box = document.querySelector(`#char-unit-${cursorIdx} .char-box`);
+        if (box) {
+          box.classList.remove('shake-anim');
+          void box.offsetWidth;
+          box.classList.add('shake-anim');
+        }
+
+        updateKeyboardHeatmap([target.code[0], target.code[1]]);
+        updateLiveMetrics();
+      }
+    }
+
+    function finishSession() {
+      isSessionFinished = true;
+      setZenMode(false);
+      renderStage();
+
+      const totalTried = sessionStats.correct + sessionStats.wrong;
+      const acc = totalTried > 0 ? Math.round((sessionStats.correct / totalTried) * 100) : 100;
+      const mins = Math.max((performance.now() - sessionStats.startTime) / 60000, 0.02);
+      const wpm = Math.round(sessionStats.chars.length / mins);
+
+      // 记录到今日长期记忆档案
+      const today = getTodayStr();
+      if (!store.dailyHistory[today]) {
+        store.dailyHistory[today] = { sessions: 0, chars: 0, correct: 0, wrong: 0, wpmSum: 0 };
+      }
+      const d = store.dailyHistory[today];
+      d.sessions++;
+      d.chars += sessionStats.chars.length;
+      d.correct += sessionStats.correct;
+      d.wrong += sessionStats.wrong;
+      d.wpmSum += wpm;
+      saveStore();
+
+      // 渲染本轮完成摘要弹窗
+      const slowChars = [...sessionStats.chars].sort((a, b) => b.ms - a.ms).slice(0, 5);
+      const body = document.getElementById('reportBody');
+      body.innerHTML = `
+        <div class="stat-row">
+          <div class="stat-box">
+            <div class="stat-label">打字速度</div>
+            <div class="stat-val">${wpm} <span style="font-size:12px;font-weight:400;">字/分</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">本轮准确率</div>
+            <div class="stat-val" style="color:${acc >= 92 ? 'var(--pine)' : 'var(--vermilion)'};">${acc}%</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">出错次数</div>
+            <div class="stat-val">${sessionStats.wrong}</div>
+          </div>
+        </div>
+        <div>
+          <div class="field-label">本轮出错汉字</div>
+          <div class="chip-wrap">
+            ${sessionStats.wrongChars.length
+              ? sessionStats.wrongChars.map(c => `<span class="word-chip stubborn">${c}</span>`).join('')
+              : '<span style="color:var(--pine);font-size:13px;">本轮全对，零失误通关！</span>'}
+          </div>
+        </div>
+        <div>
+          <div class="field-label">犹豫最慢的 5 个字（伪熟练字）</div>
+          <div class="chip-wrap">
+            ${slowChars.map(item => `<span class="word-chip">${item.char} <small style="color:var(--ink-muted);">${item.ms}ms</small></span>`).join('')}
+          </div>
+        </div>
+      `;
+      openModal('modalReport');
+    }
+
+    /* =========================================================================
+       7. 活字铅盘 26 键渲染与热力状态
+       ========================================================================= */
+    function buildKeyboard() {
+      const grid = document.getElementById('keyboardGrid');
+      grid.innerHTML = '';
+      KEYBOARD_ROWS.forEach((rowKeys, rIdx) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = `kb-row row-${rIdx + 1}`;
+        rowKeys.forEach(k => {
+          const info = KEY_LABELS[k] || { sub: '', sh: '' };
+          const keyEl = document.createElement('div');
+          keyEl.className = 'kb-key';
+          keyEl.id = `kb-key-${k}`;
+          keyEl.innerHTML = `
+            <div class="kb-top">
+              <span class="kb-letter">${k.toUpperCase()}</span>
+              ${info.sh ? `<span class="kb-sh">${info.sh}</span>` : ''}
+            </div>
+            <div class="kb-sub">${info.sub}</div>
+            <div class="kb-heat-bar"></div>
+          `;
+          keyEl.addEventListener('click', () => handleLetterKey(k));
+          rowEl.appendChild(keyEl);
+        });
+        grid.appendChild(rowEl);
+      });
+    }
+
+    function flashKeyboardKey(k) {
+      const el = document.getElementById(`kb-key-${k}`);
+      if (!el) return;
+      el.classList.add('pressed');
+      setTimeout(() => el.classList.remove('pressed'), 120);
+    }
+
+    function updateKeyboardHeatmap(guideKeys = []) {
+      const guideSet = new Set(guideKeys);
+      KEYBOARD_ROWS.flat().forEach(k => {
+        const el = document.getElementById(`kb-key-${k}`);
+        if (!el) return;
+        el.classList.remove('heat-good', 'heat-slow', 'heat-bad', 'guide-pulse');
+        if (guideSet.has(k)) {
+          el.classList.add('guide-pulse');
+        }
+        const st = store.keyStats[k];
+        if (!st || st.count < 2) return;
+        const acc = st.ok / (st.ok + st.err);
+        const avgMs = st.totalMs / st.count;
+        if (acc < 0.85) el.classList.add('heat-bad');
+        else if (acc < 0.92 || avgMs > 650) el.classList.add('heat-slow');
+        else el.classList.add('heat-good');
+      });
+    }
+
+    function updateDiagAlertDot() {
+      const totalErr = Object.values(store.diagStats).reduce((s, x) => s + (x.count || 0), 0);
+      const dot = document.getElementById('diagAlertDot');
+      if (dot) dot.style.display = totalErr > 0 ? 'inline-block' : 'none';
+    }
+
+    /* =========================================================================
+       8. 7 维深度诊断弹窗渲染
+       ========================================================================= */
+    function renderProfileModal() {
+      const body = document.getElementById('profileBody');
+      const phoneticKeys = ['nasal', 'retroflex', 'nlfh'];
+      const motorKeys = ['adjacent', 'zrm_map', 'transpose', 'fullpy'];
+
+      const pCount = phoneticKeys.reduce((s, k) => s + (store.diagStats[k]?.count || 0), 0);
+      const mCount = motorKeys.reduce((s, k) => s + (store.diagStats[k]?.count || 0), 0);
+      const total = pCount + mCount;
+      const pPct = total > 0 ? Math.round((pCount / total) * 100) : 50;
+      const mPct = total > 0 ? 100 - pPct : 50;
+
+      let verdict = '数据收集中，先在主界面打完 1~2 篇综合摸底短文，即可精准定位病根。';
+      if (total > 0) {
+        if (pPct >= 60) {
+          verdict = `你的主要问题集中在【语音基础混淆（占 ${pPct}%）】——不是手慢，而是大脑对前后鼻音/平翘舌的音素边界还模糊。建议先听「发音课堂」，再刷对应专项营。`;
+        } else if (mPct >= 60) {
+          verdict = `你的拼音基础其实不错！主要失误来自【双拼键位映射或手指误触（占 ${mPct}%）】。多刷「自然码盲区」强化肌肉记忆即可迅速提速。`;
+        } else {
+          verdict = `语音混淆（${pPct}%）与键位手误（${mPct}%）大致各占一半，建议直接用「AI 靶向特训」混合攻克。`;
+        }
+      }
+
+      const renderCards = (keys) => keys.map(k => {
+        const meta = DIAG_DIMENSIONS[k];
+        const st = store.diagStats[k] || { count: 0, examples: [] };
+        return `
+          <div class="diag-card">
+            <div class="diag-card-top">
+              <span class="diag-card-name">${meta.name}</span>
+              <span class="diag-count">${st.count} 次</span>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);">${meta.desc}</div>
+            <div class="diag-examples">
+              ${st.examples.length ? '近期错例：' + st.examples.slice(0, 4).join(' · ') : '暂无错误记录'}
+            </div>
+            <div class="diag-card-foot">
+              <span>${meta.group === 'phonetic' ? '语音基础维度' : '操作与键位维度'}</span>
+              <button class="link-train" data-jump-camp="${meta.camp}">去专项营强化 →</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      body.innerHTML = `
+        <div class="bipolar-card">
+          <div class="bipolar-labels">
+            <span style="color:var(--vermilion);">语音基础混淆：${pCount} 次 (${total ? pPct : 0}%)</span>
+            <span style="color:var(--ochre);">键位与操作手误：${mCount} 次 (${total ? mPct : 0}%)</span>
+          </div>
+          <div class="bipolar-track">
+            <div class="bipolar-phonetic" style="width:${total ? pPct : 50}%;"></div>
+            <div class="bipolar-motor" style="width:${total ? mPct : 50}%;"></div>
+          </div>
+          <div style="font-size:13px;color:var(--ink-secondary);line-height:1.6;">${verdict}</div>
+        </div>
+        <div>
+          <div class="field-label">一、语音基础维度（拼音辨音）</div>
+          <div class="diag-grid">${renderCards(phoneticKeys)}</div>
+        </div>
+        <div>
+          <div class="field-label">二、键位与手指操作维度</div>
+          <div class="diag-grid">${renderCards(motorKeys)}</div>
+        </div>
+      `;
+
+      body.querySelectorAll('[data-jump-camp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const camp = btn.dataset.jumpCamp;
+          closeModal('modalProfile');
+          loadArticle(camp);
+        });
+      });
+    }
+
+    /* =========================================================================
+       9. 长期记忆档案弹窗渲染
+       ========================================================================= */
+    function renderMemoryModal() {
+      const body = document.getElementById('memoryBody');
+      const days = Object.keys(store.dailyHistory).sort();
+      const totalSessions = days.reduce((s, d) => s + store.dailyHistory[d].sessions, 0);
+      const totalChars = days.reduce((s, d) => s + store.dailyHistory[d].chars, 0);
+
+      // 生成最近 14 天准确率柱状图
+      const barsHtml = [];
+      const now = new Date();
+      for (let i = 13; i >= 0; i--) {
+        const dt = new Date(now);
+        dt.setDate(now.getDate() - i);
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const rec = store.dailyHistory[key];
+        const label = `${dt.getMonth() + 1}/${dt.getDate()}`;
+        if (rec && (rec.correct + rec.wrong) > 0) {
+          const acc = Math.round((rec.correct / (rec.correct + rec.wrong)) * 100);
+          const h = Math.max(12, Math.round((acc / 100) * 76));
+          barsHtml.push(`
+            <div class="chart-col" title="${key} · 准确率 ${acc}% · 练字 ${rec.chars}">
+              <div class="chart-bar" style="height:${h}px;"></div>
+              <span class="chart-day">${label}</span>
+            </div>
+          `);
+        } else {
+          barsHtml.push(`
+            <div class="chart-col" title="${key} · 未训练">
+              <div class="chart-bar empty"></div>
+              <span class="chart-day">${label}</span>
+            </div>
+          `);
+        }
+      }
+
+      const stubbornChars = Object.entries(store.charMemory)
+        .filter(([, m]) => m.err >= 1 && (m.streakOk || 0) < 3)
+        .sort((a, b) => b[1].err - a[1].err)
+        .slice(0, 16);
+
+      const masteredChars = Object.entries(store.charMemory)
+        .filter(([, m]) => m.err >= 1 && (m.streakOk || 0) >= 3)
+        .slice(0, 16);
+
+      body.innerHTML = `
+        <div class="stat-row">
+          <div class="stat-box">
+            <div class="stat-label">累计训练天数</div>
+            <div class="stat-val">${days.length}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">完成篇数</div>
+            <div class="stat-val">${totalSessions}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">累计打字量</div>
+            <div class="stat-val">${totalChars}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">待攻克错字</div>
+            <div class="stat-val" style="color:var(--vermilion);">${stubbornChars.length}</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="field-label">近 14 天准确率趋势</div>
+          <div class="chart-14d">${barsHtml.join('')}</div>
+        </div>
+
+        <div>
+          <div class="field-label">顽固错字本（连续打对 3 次自动晋升“已攻克”）</div>
+          <div class="chip-wrap">
+            ${stubbornChars.length
+              ? stubbornChars.map(([ch, m]) => `<span class="word-chip stubborn">${ch} <small>${m.lastPy || ''} [${(m.lastCode || '').toUpperCase()}] · 错${m.err}次</small></span>`).join('')
+              : '<span style="font-size:13px;color:var(--ink-muted);">暂无顽固错字，继续保持！</span>'}
+          </div>
+        </div>
+
+        <div>
+          <div class="field-label">已攻克错字勋章</div>
+          <div class="chip-wrap">
+            ${masteredChars.length
+              ? masteredChars.map(([ch, m]) => `<span class="word-chip mastered">✓ ${ch} <small>${m.lastPy || ''}</small></span>`).join('')
+              : '<span style="font-size:13px;color:var(--ink-muted);">把顽固错字连续打对 3 次即可点亮勋章。</span>'}
+          </div>
+        </div>
+
+        <div>
+          <div class="field-label">AI 教练长期备忘录</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${store.aiMemos.length
+              ? store.aiMemos.slice(0, 5).map(m => `<div style="padding:10px 12px;border:1px solid var(--line-hair);background:var(--bg-paper);font-size:12.5px;"><strong>${m.date}</strong> · ${m.text}</div>`).join('')
+              : '<div style="font-size:13px;color:var(--ink-muted);">使用「AI 靶向特训」后，教练的复盘备忘会自动沉淀在这里。</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       10. 小学语文老师标准发音课堂 + 听音辨别小测验
+       ========================================================================= */
+    const CLASSROOM_DATA = {
+      nasal: {
+        rule: '核心口诀：前鼻音 (-n) 收尾时舌尖顶住上牙龈，声音扁而短；后鼻音 (-ng) 舌尖放松下沉、舌根后抬，口腔打开像打哈欠。',
+        pairs: [
+          { tip: 'in(N) vs ing(Y)', a: ['进', 'jìn', 'JN'], b: ['经', 'jīng', 'JY'] },
+          { tip: 'in(N) vs ing(Y)', a: ['新', 'xīn', 'XN'], b: ['星', 'xīng', 'XY'] },
+          { tip: 'en(F) vs eng(G)', a: ['真', 'zhēn', 'VF'], b: ['正', 'zhèng', 'VG'] },
+          { tip: 'en(F) vs eng(G)', a: ['门', 'mén', 'MF'], b: ['梦', 'mèng', 'MG'] },
+          { tip: 'an(J) vs ang(H)', a: ['反', 'fǎn', 'FJ'], b: ['放', 'fàng', 'FH'] },
+          { tip: 'an(J) vs ang(H)', a: ['蓝', 'lán', 'LJ'], b: ['狼', 'láng', 'LH'] }
+        ]
+      },
+      retroflex: {
+        rule: '核心口诀：平舌音 (z/c/s) 舌尖平伸轻抵门齿背；翘舌音 (zh→V / ch→I / sh→U) 舌尖向硬腭前部翘起。',
+        pairs: [
+          { tip: 'z(Z) vs zh(V)', a: ['资', 'zī', 'ZI'], b: ['知', 'zhī', 'VI'] },
+          { tip: 'z(Z) vs zh(V)', a: ['早', 'zǎo', 'ZK'], b: ['找', 'zhǎo', 'VK'] },
+          { tip: 'c(C) vs ch(I)', a: ['次', 'cì', 'CI'], b: ['吃', 'chī', 'II'] },
+          { tip: 'c(C) vs ch(I)', a: ['仓', 'cāng', 'CH'], b: ['昌', 'chāng', 'IH'] },
+          { tip: 's(S) vs sh(U)', a: ['四', 'sì', 'SI'], b: ['十', 'shí', 'UI'] },
+          { tip: 's(S) vs sh(U)', a: ['桑', 'sāng', 'SH'], b: ['商', 'shāng', 'UH'] }
+        ]
+      },
+      nlfh: {
+        rule: '核心口诀：n 捏鼻发不出声（鼻音），l 舌尖弹开气流走两侧（边音）；f 上牙轻咬下唇，h 唇齿不碰喉咙直接呼气。',
+        pairs: [
+          { tip: 'n vs l', a: ['南', 'nán', 'NJ'], b: ['兰', 'lán', 'LJ'] },
+          { tip: 'n vs l', a: ['年', 'nián', 'NM'], b: ['连', 'lián', 'LM'] },
+          { tip: 'n vs l', a: ['女', 'nǚ', 'NV'], b: ['旅', 'lǚ', 'LV'] },
+          { tip: 'f vs h', a: ['飞', 'fēi', 'FZ'], b: ['灰', 'huī', 'HV'] },
+          { tip: 'f vs h', a: ['发', 'fā', 'FA'], b: ['花', 'huā', 'HW'] },
+          { tip: 'f vs h', a: ['房', 'fáng', 'FH'], b: ['黄', 'huáng', 'HD'] }
+        ]
+      }
+    };
+
+    const QUIZ_POOL = [
+      { opts: [['进', 'jìn · JN'], ['经', 'jīng · JY']] },
+      { opts: [['新', 'xīn · XN'], ['星', 'xīng · XY']] },
+      { opts: [['真', 'zhēn · VF'], ['正', 'zhèng · VG']] },
+      { opts: [['反', 'fǎn · FJ'], ['放', 'fàng · FH']] },
+      { opts: [['四', 'sì · SI'], ['十', 'shí · UI']] },
+      { opts: [['早', 'zǎo · ZK'], ['找', 'zhǎo · VK']] },
+      { opts: [['南', 'nán · NJ'], ['兰', 'lán · LJ']] },
+      { opts: [['飞', 'fēi · FZ'], ['灰', 'huī · HV']] }
+    ];
+
+    let activeClassTab = 'nasal';
+    let quizCurrent = null;
+
+    function renderClassroomTab(tab) {
+      activeClassTab = tab;
+      document.querySelectorAll('#classroomTabs .class-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      const box = document.getElementById('classroomContent');
+
+      if (tab === 'quiz') {
+        startNewQuizQuestion();
+        return;
+      }
+
+      const data = CLASSROOM_DATA[tab];
+      box.innerHTML = `
+        <div style="padding:12px 14px;border:1px solid var(--line-hair);background:var(--bg-surface);font-size:13px;margin-bottom:14px;">
+          ${data.rule}（点击任意字卡，老师立即标准朗读两遍）
+        </div>
+        <div class="pair-grid">
+          ${data.pairs.map(p => `
+            <div class="pair-card">
+              <div style="font-size:11px;font-family:var(--font-mono);color:var(--ink-muted);">${p.tip}</div>
+              <div class="pair-btns">
+                <button class="phoneme-btn" data-speak="${p.a[0]}">
+                  <span class="phoneme-char">${p.a[0]}</span>
+                  <span class="phoneme-py">${p.a[1]} · ${p.a[2]}</span>
+                </button>
+                <button class="phoneme-btn" data-speak="${p.b[0]}">
+                  <span class="phoneme-char">${p.b[0]}</span>
+                  <span class="phoneme-py">${p.b[1]} · ${p.b[2]}</span>
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      box.querySelectorAll('[data-speak]').forEach(btn => {
+        btn.addEventListener('click', () => teacherAudio.speakTwiceImmediate(btn.dataset.speak));
+      });
+    }
+
+    function startNewQuizQuestion() {
+      const item = QUIZ_POOL[Math.floor(Math.random() * QUIZ_POOL.length)];
+      const answerIdx = Math.random() < 0.5 ? 0 : 1;
+      quizCurrent = { item, answerIdx, answered: false };
+
+      const box = document.getElementById('classroomContent');
+      box.innerHTML = `
+        <div class="quiz-box">
+          <div style="font-size:13px;color:var(--ink-secondary);">仔细听老师朗读的字音，选出你听到的正确汉字</div>
+          <button class="btn-mag primary" id="btnQuizPlay">🔊 朗读题目（两遍）</button>
+          <div class="quiz-options">
+            ${item.opts.map((o, idx) => `
+              <button class="quiz-opt" data-qidx="${idx}">
+                <div style="font-family:var(--font-serif);font-size:26px;">${o[0]}</div>
+                <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);margin-top:4px;">${o[1]}</div>
+              </button>
+            `).join('')}
+          </div>
+          <div id="quizFeedback" style="min-height:22px;font-size:13px;font-weight:600;"></div>
+          <button class="btn-mag" id="btnQuizNext">下一题 →</button>
+        </div>
+      `;
+
+      const targetChar = item.opts[answerIdx][0];
+      teacherAudio.speakTwiceImmediate(targetChar);
+
+      document.getElementById('btnQuizPlay').addEventListener('click', () => {
+        teacherAudio.speakTwiceImmediate(targetChar);
+      });
+
+      document.getElementById('btnQuizNext').addEventListener('click', startNewQuizQuestion);
+
+      box.querySelectorAll('.quiz-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (quizCurrent.answered) return;
+          quizCurrent.answered = true;
+          const pick = Number(btn.dataset.qidx);
+          const fb = document.getElementById('quizFeedback');
+          if (pick === answerIdx) {
+            btn.classList.add('correct');
+            fb.style.color = 'var(--pine)';
+            fb.textContent = `✓ 听辨准确！正是「${item.opts[answerIdx][0]}（${item.opts[answerIdx][1]}）」`;
+          } else {
+            btn.classList.add('wrong');
+            box.querySelector(`.quiz-opt[data-qidx="${answerIdx}"]`).classList.add('correct');
+            fb.style.color = 'var(--vermilion)';
+            fb.textContent = `✗ 听混了，正确答案是「${item.opts[answerIdx][0]}（${item.opts[answerIdx][1]}）」`;
+          }
+        });
+      });
+    }
+
+    /* =========================================================================
+       11. AI 靶向特训（直连 Gemini + 免 Key Prompt 复制）
+       ========================================================================= */
+    function buildWeaknessSummaryText() {
+      const diagSummary = Object.entries(store.diagStats)
+        .filter(([, s]) => s.count > 0)
+        .sort((a, b) => b[1].count - a[1].count)
+        .map(([k, s]) => `${DIAG_DIMENSIONS[k].name}(${s.count}次，如${s.examples.slice(0, 3).join('、')})`)
+        .join('；');
+
+      const stubborn = Object.entries(store.charMemory)
+        .filter(([, m]) => m.err >= 1 && (m.streakOk || 0) < 3)
+        .sort((a, b) => b[1].err - a[1].err)
+        .slice(0, 8)
+        .map(([ch]) => ch)
+        .join('、');
+
+      const custom = (store.customMistakes || []).slice(0, 8).join('、');
+
+      return `我是一名自然码双拼练习者。我的最新 7 维病根诊断数据如下：
+- 病根统计：${diagSummary || '暂无明显错题，请综合考察前后鼻音、平翘舌和自然码高频韵母'}
+- 顽固错字：${stubborn || '无'}
+- 平时易错词：${custom || '无'}
+
+请作为我的私人双拼教练，为我生成一段 65~95 字的自然流畅中文短文（生活随笔、职场或故事感，不要生硬堆砌），在里面高密度自然地融入我容易混淆的字词，并给出 1 句针对性点评和 2 条简短记忆口诀。
+【严格要求】只返回纯 JSON，不要输出任何拼音或双拼编码，格式如下：
+{"title":"短文标题","focus":"本篇重点训练目标","comment":"1句私人教练点评","tips":["口诀1","口诀2"],"text":"65到95字纯中文短文"}`;
+    }
+
+    async function runGeminiGenerate() {
+      const key = document.getElementById('geminiKeyInput').value.trim();
+      store.geminiKey = key;
+      saveStore();
+
+      if (!key) {
+        showToast('请先填入 Gemini API Key，或使用下方免 Key 桥接方式');
+        return;
+      }
+
+      const btn = document.getElementById('btnRunAiGenerate');
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '正在结合你的长期档案生成专属特训...';
+
+      try {
+        const prompt = buildWeaknessSummaryText();
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.7 }
+          })
+        });
+
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('返回内容不是有效 JSON');
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (!parsed.text || parsed.text.length < 15) throw new Error('短文内容过短');
+
+        // 沉淀 AI 备忘录
+        if (parsed.comment) {
+          store.aiMemos.unshift({ date: getTodayStr(), text: parsed.comment });
+          if (store.aiMemos.length > 20) store.aiMemos.pop();
+          saveStore();
+        }
+
+        // 显示 AI 教练点评栏
+        const noteEl = document.getElementById('aiCoachNote');
+        document.getElementById('aiCoachComment').textContent = parsed.comment || '';
+        document.getElementById('aiCoachTips').innerHTML = (parsed.tips || [])
+          .map(t => `<span class="ai-tip-tag">💡 ${t}</span>`).join('');
+        noteEl.classList.add('visible');
+
+        closeModal('modalAi');
+        loadArticle('mixed', {
+          title: `AI 特训 · ${parsed.title || '专属靶向短文'}`,
+          focus: parsed.focus || '基于个人 7 维弱点定制',
+          text: parsed.text
+        });
+        showToast('AI 靶向特训已载入（所有编码由本地确定性引擎计算）');
+      } catch (err) {
+        showToast(`Gemini 请求失败：${err.message}，请检查 API Key 或网络`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    function copyTextFallback(str) {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    /* =========================================================================
+       12. 现实错词本与主题/音效切换
+       ========================================================================= */
+    function renderMistakeChips() {
+      const wrap = document.getElementById('mistakeChips');
+      if (!store.customMistakes || store.customMistakes.length === 0) {
+        wrap.innerHTML = '<span style="font-size:12px;color:var(--ink-muted);">暂无自定义错词</span>';
+        return;
+      }
+      wrap.innerHTML = store.customMistakes.map((w, idx) => `
+        <span class="word-chip">
+          ${w}
+          <button data-del-mistake="${idx}" style="color:var(--ink-muted);font-size:12px;">✕</button>
+        </span>
+      `).join('');
+
+      wrap.querySelectorAll('[data-del-mistake]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          store.customMistakes.splice(Number(btn.dataset.delMistake), 1);
+          saveStore();
+          renderMistakeChips();
+        });
+      });
+    }
+
+    function applyTheme(theme) {
+      store.theme = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', store.theme);
+      document.getElementById('themeLabel').textContent = store.theme === 'dark' ? '白刊' : '墨刊';
+      saveStore();
+    }
+
+    function updateSoundUI() {
+      const map = { mahjong: '麻将音', tactile: '段落音', mute: '静音' };
+      document.getElementById('soundModeText').textContent = map[store.soundMode] || '麻将音';
+      document.getElementById('btnToggleSound').classList.toggle('active', store.soundMode !== 'mute');
+    }
+
+    /* =========================================================================
+       13. 全局事件绑定与初始化
+       ========================================================================= */
+    function bindEvents() {
+      // 顶部 5 个专项营切换
+      document.querySelectorAll('#campNav .camp-btn').forEach(btn => {
+        btn.addEventListener('click', () => loadArticle(btn.dataset.cat));
+      });
+
+      // 顶部功能弹窗入口
+      document.getElementById('btnOpenAi').addEventListener('click', () => {
+        document.getElementById('geminiKeyInput').value = store.geminiKey || '';
+        openModal('modalAi');
+      });
+
+      document.getElementById('btnOpenClassroom').addEventListener('click', () => {
+        renderClassroomTab(activeClassTab);
+        openModal('modalClassroom');
+      });
+
+      document.getElementById('btnOpenMemory').addEventListener('click', () => {
+        renderMemoryModal();
+        openModal('modalMemory');
+      });
+
+      document.getElementById('btnOpenProfile').addEventListener('click', () => {
+        renderProfileModal();
+        openModal('modalProfile');
+      });
+
+      document.getElementById('btnOpenMistake').addEventListener('click', () => {
+        renderMistakeChips();
+        openModal('modalMistake');
+      });
+
+      document.getElementById('btnToggleTheme').addEventListener('click', () => {
+        applyTheme(store.theme === 'dark' ? 'light' : 'dark');
+      });
+
+      document.getElementById('btnCloseAiNote').addEventListener('click', () => {
+        document.getElementById('aiCoachNote').classList.remove('visible');
+      });
+
+      // 底部活字分段控制条
+      document.getElementById('btnToggleHint').addEventListener('click', () => {
+        showPinyinHint = !showPinyinHint;
+        document.getElementById('btnToggleHint').classList.toggle('active', showPinyinHint);
+        renderStage();
+      });
+
+      document.getElementById('btnReplayVoice').addEventListener('click', () => {
+        const ch = lastWrongChar || (tokens[cursorIdx] && tokens[cursorIdx].char) || '';
+        if (ch) teacherAudio.speakTwiceImmediate(ch);
+      });
+
+      document.getElementById('btnToggleSound').addEventListener('click', () => {
+        const order = ['mahjong', 'tactile', 'mute'];
+        store.soundMode = order[(order.indexOf(store.soundMode) + 1) % order.length];
+        saveStore();
+        updateSoundUI();
+        if (store.soundMode !== 'mute') playKeySound(false);
+      });
+
+      document.getElementById('btnNextArticle').addEventListener('click', () => {
+        loadArticle(currentCategory);
+        showToast('已轮换下一篇不重复短文');
+      });
+
+      document.getElementById('btnRestart').addEventListener('click', () => {
+        if (currentArticleItem) loadArticle(currentCategory, currentArticleItem);
+      });
+
+      // 弹窗内按钮绑定
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+
+      document.querySelectorAll('.modal-backdrop').forEach(mask => {
+        mask.addEventListener('click', (e) => {
+          if (e.target === mask) mask.classList.remove('open');
+        });
+      });
+
+      document.getElementById('btnResetProfile').addEventListener('click', () => {
+        store.diagStats = createDefaultStore().diagStats;
+        store.keyStats = {};
+        saveStore();
+        updateKeyboardHeatmap();
+        updateDiagAlertDot();
+        renderProfileModal();
+        showToast('诊断统计已清零');
+      });
+
+      document.getElementById('btnProfileGoAi').addEventListener('click', () => {
+        closeModal('modalProfile');
+        document.getElementById('geminiKeyInput').value = store.geminiKey || '';
+        openModal('modalAi');
+      });
+
+      document.getElementById('btnRunAiGenerate').addEventListener('click', runGeminiGenerate);
+
+      document.getElementById('btnCopyWeakPrompt').addEventListener('click', () => {
+        const prompt = buildWeaknessSummaryText();
+        copyTextFallback(prompt);
+        showToast('已复制 7 维弱点诊断 Prompt，直接粘贴给 AI 即可');
+      });
+
+      document.getElementById('btnLoadCustomText').addEventListener('click', () => {
+        const raw = document.getElementById('customTextInput').value.trim();
+        if (!raw || !/[\u4e00-\u9fa5]/.test(raw)) {
+          showToast('请先粘贴包含中文汉字的短文');
+          return;
+        }
+        closeModal('modalAi');
+        loadArticle('mixed', {
+          title: '自定义导入特训',
+          focus: '本地确定性自然码解析',
+          text: raw
+        });
+      });
+
+      // 错词添加
+      const addMistakeAction = () => {
+        const input = document.getElementById('mistakeInput');
+        const parts = input.value.split(/[\s,，、;；]+/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) return;
+        parts.forEach(w => {
+          if (!store.customMistakes.includes(w)) store.customMistakes.unshift(w);
+        });
+        input.value = '';
+        saveStore();
+        renderMistakeChips();
+      };
+      document.getElementById('btnAddMistake').addEventListener('click', addMistakeAction);
+      document.getElementById('mistakeInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addMistakeAction(); }
+      });
+
+      // 发音课堂标签与语速
+      document.querySelectorAll('#classroomTabs .class-tab').forEach(btn => {
+        btn.addEventListener('click', () => renderClassroomTab(btn.dataset.tab));
+      });
+
+      document.getElementById('btnTeacherSpeed').addEventListener('click', (e) => {
+        teacherAudio.rate = teacherAudio.rate === 0.9 ? 0.72 : 0.9;
+        e.target.textContent = teacherAudio.rate === 0.9 ? '语速：标准 0.9x' : '语速：慢速 0.72x';
+      });
+
+      // 长期记忆导出/导入
+      document.getElementById('btnExportBackup').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `zrm-pulse-backup-${getTodayStr()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('长期记忆档案已导出');
+      });
+
+      document.getElementById('btnImportBackup').addEventListener('click', () => {
+        document.getElementById('backupFileInput').click();
+      });
+
+      document.getElementById('backupFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            store = { ...createDefaultStore(), ...imported };
+            saveStore();
+            applyTheme(store.theme);
+            updateSoundUI();
+            updateKeyboardHeatmap();
+            updateDiagAlertDot();
+            renderMemoryModal();
+            showToast('档案恢复成功！');
+          } catch (err) {
+            showToast('备份文件格式无效');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // 结算弹窗按钮
+      document.getElementById('btnRepNextPreset').addEventListener('click', () => {
+        closeModal('modalReport');
+        loadArticle(currentCategory);
+      });
+
+      document.getElementById('btnRepAiNext').addEventListener('click', () => {
+        closeModal('modalReport');
+        document.getElementById('geminiKeyInput').value = store.geminiKey || '';
+        openModal('modalAi');
+      });
+
+      // 全局键盘监听（拦截英文双拼按键与 Alt 快捷键）
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+          if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+          }
+          return;
+        }
+
+        if (e.key === 'Escape' && anyModalOpen()) {
+          document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+          return;
+        }
+
+        if (anyModalOpen()) return;
+
+        // Alt 快捷键
+        if (e.altKey) {
+          const k = e.key.toLowerCase();
+          if (k === 'h') { e.preventDefault(); document.getElementById('btnToggleHint').click(); return; }
+          if (k === 'v') { e.preventDefault(); document.getElementById('btnReplayVoice').click(); return; }
+          if (k === 's') { e.preventDefault(); document.getElementById('btnToggleSound').click(); return; }
+          if (k === 'n') { e.preventDefault(); document.getElementById('btnNextArticle').click(); return; }
+          if (k === 'r') { e.preventDefault(); document.getElementById('btnRestart').click(); return; }
+        }
+
+        if (e.ctrlKey || e.metaKey) return;
+
+        // 中文输入法检测提醒
+        if (e.isComposing || e.key === 'Process' || e.keyCode === 229) {
+          document.getElementById('imeHint').textContent = '⚠ 检测到中文输入法，请按 Shift 或 Caps 切换为英文状态后再打字！';
+          return;
+        }
+
+        if (e.key === 'Backspace') {
+          if (inputBuffer.length > 0) {
+            e.preventDefault();
+            inputBuffer = inputBuffer.slice(0, -1);
+            renderStage();
+          }
+          return;
+        }
+
+        if (/^[a-zA-Z]$/.test(e.key)) {
+          e.preventDefault();
+          document.getElementById('imeHint').textContent = '';
+          handleLetterKey(e.key.toLowerCase());
+        }
+      });
+    }
+
+    // 页面启动
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme(store.theme);
+      updateSoundUI();
+      buildKeyboard();
+      updateDiagAlertDot();
+      bindEvents();
+      loadArticle('mixed');
+    });
+  </script>
+</body>
+</html>

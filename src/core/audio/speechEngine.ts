@@ -1,43 +1,81 @@
-const NEURAL_REGEX =
-  /(Natural|Online|Neural|Xiaoxiao|Xiaoyi|Google 普通话|Tingting|Ting-Ting)/i;
-const MALE_OR_ROBOTIC_REGEX = /(Yunxi|Yunyang|Yunjian|Huihui|Kangkang|Yaoyao)/i;
-const ZH_VOICE_REGEX =
-  /^zh|Chinese|中文|普通话|Xiaoxiao|Xiaoyi|Tingting/i;
 const CACHE_NAME = 'shuangpin-tts-v1';
+const EDGE_TTS_TIMEOUT_MS = 900;
 
-export function isChineseVoice(
-  v: Pick<SpeechSynthesisVoice, 'name' | 'lang'>
-): boolean {
-  return ZH_VOICE_REGEX.test(v.lang) || ZH_VOICE_REGEX.test(v.name);
+const MICROSOFT_FEMALE_PRIORITY: Array<{ pattern: RegExp; score: number }> = [
+  { pattern: /Microsoft\s+Xiaoxiao/i, score: 400 },
+  { pattern: /Microsoft\s+Xiaoyi/i, score: 380 },
+  { pattern: /Microsoft\s+Yaoyao/i, score: 360 },
+  { pattern: /Microsoft\s+Huihui/i, score: 340 }
+];
+
+const LOCAL_FEMALE_BONUS_REGEX = /(Tingting|Ting-Ting|Natural|Neural)/i;
+const MALE_VOICE_REGEX = /(Kangkang|Yunxi|Yunyang|Yunjian)/i;
+
+export type VoiceCandidate = Pick<
+  SpeechSynthesisVoice,
+  'name' | 'lang' | 'localService'
+>;
+
+export function isGoogleVoice(v: Pick<SpeechSynthesisVoice, 'name'>): boolean {
+  return /google/i.test(v.name || '');
 }
 
 /**
- * Scores local SpeechSynthesis voices for the single unified
- * "小学语文老师" gentle female Mandarin fallback.
+ * Scores a browser SpeechSynthesisVoice for Mainland China zero-proxy reliability:
+ * 1. Hard-blocks all Google online voices (unreachable without proxy in Mainland China).
+ * 2. Priority 1: Microsoft Chinese female voices (Xiaoxiao > Xiaoyi > Yaoyao > Huihui).
+ * 3. Priority 2: Device-local (localService === true) zh-CN voices (macOS Tingting, iOS, Android).
+ * 4. Fallback: Device-local (localService === true) any zh* voice.
  */
 export function scoreZhVoice(
-  v: Pick<SpeechSynthesisVoice, 'name' | 'lang'>
+  v: VoiceCandidate
 ): { score: number; isNeural: boolean } {
-  let score = 0;
-  if (/^zh[-_]CN/i.test(v.lang)) {
-    score += 50;
-  } else if (/^zh/i.test(v.lang)) {
-    score += 15;
+  if (isGoogleVoice(v)) {
+    return { score: -1, isNeural: false };
   }
 
-  const isNeural = NEURAL_REGEX.test(v.name);
-  if (isNeural) {
-    score += 100;
-  }
-  if (MALE_OR_ROBOTIC_REGEX.test(v.name)) {
-    score -= 30;
+  const name = v.name || '';
+  const lang = v.lang || '';
+  const isNeural = /(Natural|Online|Neural|Xiaoxiao|Xiaoyi)/i.test(name);
+
+  for (const entry of MICROSOFT_FEMALE_PRIORITY) {
+    if (entry.pattern.test(name)) {
+      return { score: entry.score, isNeural };
+    }
   }
 
-  return { score, isNeural };
+  if (v.localService === true) {
+    if (/^zh[-_]CN/i.test(lang)) {
+      let score = 200;
+      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 30;
+      if (MALE_VOICE_REGEX.test(name)) score -= 30;
+      return { score, isNeural };
+    }
+    if (/zh/i.test(lang)) {
+      let score = 100;
+      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 20;
+      if (MALE_VOICE_REGEX.test(name)) score -= 30;
+      return { score, isNeural };
+    }
+  }
+
+  return { score: -1, isNeural: false };
+}
+
+export function selectBestDomesticZhVoice<T extends VoiceCandidate>(
+  voices: T[]
+): T | null {
+  const candidates = voices
+    .filter((v) => !isGoogleVoice(v))
+    .map((voice) => ({ voice, ...scoreZhVoice(voice) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  return candidates[0]?.voice || null;
 }
 
 /**
- * Strictly validates that an HTTP response from /api/tts is real audio
+ * Strictly validates that an HTTP response from /api/tts is real audio/
  * and not an SPA HTML fallback (e.g. vite preview returning 200 text/html).
  */
 export function isValidAudioResponse(
@@ -46,7 +84,7 @@ export function isValidAudioResponse(
 ): boolean {
   if (!resp.ok) return false;
   const ct = (resp.headers.get('content-type') || '').toLowerCase();
-  return ct.includes('audio') && blobSize > 128;
+  return ct.includes('audio/') && blobSize > 128;
 }
 
 class TeacherAudioEngine {
@@ -68,16 +106,7 @@ class TeacherAudioEngine {
   public loadVoice(): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const raw = window.speechSynthesis.getVoices() || [];
-    const zhRaw = raw.filter((v) => isChineseVoice(v));
-    if (zhRaw.length === 0) {
-      this.zhVoice = null;
-      return;
-    }
-
-    const sorted = [...zhRaw].sort(
-      (a, b) => scoreZhVoice(b).score - scoreZhVoice(a).score
-    );
-    this.zhVoice = sorted[0] || null;
+    this.zhVoice = selectBestDomesticZhVoice(raw);
   }
 
   public stop(): void {
@@ -110,19 +139,29 @@ class TeacherAudioEngine {
 
   private speakViaWebSpeech(text: string): void {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!this.zhVoice) {
+      this.loadVoice();
+    }
     try {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'zh-CN';
       u.rate = this.rate;
       u.pitch = 1.02;
-      if (this.zhVoice) u.voice = this.zhVoice;
+      if (this.zhVoice && !isGoogleVoice(this.zhVoice)) {
+        u.voice = this.zhVoice;
+      }
       window.speechSynthesis.speak(u);
     } catch {
       // Ignore speech synthesis errors
     }
   }
 
-  private playObjectUrl(url: string, text: string, cacheKey: string, seq: number): boolean {
+  private playObjectUrl(
+    url: string,
+    text: string,
+    cacheKey: string,
+    seq: number
+  ): boolean {
     if (seq !== this.playSeq) return false;
     try {
       const audio = new Audio(url);
@@ -171,15 +210,19 @@ class TeacherAudioEngine {
 
     if (seq !== this.playSeq) return;
 
-    // 3. Edge TTS network fetch with 1500ms timeout & strict audio content-type check
+    // 3. Edge TTS network fetch with strict <1s timeout & audio/ content-type check
     const controller = new AbortController();
     this.activeAbort = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), 1500);
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, EDGE_TTS_TIMEOUT_MS);
 
     try {
       const resp = await fetch(endpointUrl, { signal: controller.signal });
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
-      if (!resp.ok || !ct.includes('audio')) {
+      if (!resp.ok || !ct.includes('audio/')) {
         this.edgeTtsAvailable = false;
         if (seq === this.playSeq) this.speakViaWebSpeech(text);
         return;
@@ -207,8 +250,12 @@ class TeacherAudioEngine {
         this.playObjectUrl(objUrl, text, cacheKey, seq);
       }
     } catch {
-      if (seq === this.playSeq) {
-        this.speakViaWebSpeech(text);
+      // If request timed out or failed (not cancelled by user typing next char), disable edge TTS
+      if (timedOut || seq === this.playSeq) {
+        this.edgeTtsAvailable = false;
+        if (seq === this.playSeq) {
+          this.speakViaWebSpeech(text);
+        }
       }
     } finally {
       window.clearTimeout(timeoutId);

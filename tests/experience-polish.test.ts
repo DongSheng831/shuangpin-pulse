@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isGoogleVoice,
   isValidAudioResponse,
-  scoreZhVoice
+  scoreZhVoice,
+  selectBestDomesticZhVoice
 } from '../src/core/audio/speechEngine';
 import {
   buildDiagnosticPersona,
@@ -11,27 +13,49 @@ import { createDefaultArchive } from '../src/core/memory/db';
 import { getScheme } from '../src/core/schemes/registry';
 
 describe('Milestone 2.5 Experience Polish', () => {
-  it('ranks neural female zh-CN teacher voices strictly above male/robotic voices', () => {
-    const xiaoxiao = scoreZhVoice({
+  it('hard-blocks Google online voices and prioritizes Microsoft female / local zh-CN voices', () => {
+    const google = {
+      name: 'Google 普通话（中国大陆）',
+      lang: 'zh-CN',
+      localService: false
+    };
+    const xiaoxiao = {
       name: 'Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)',
-      lang: 'zh-CN'
-    });
-    const google = scoreZhVoice({ name: 'Google 普通话（中国大陆）', lang: 'zh-CN' });
-    const yunxi = scoreZhVoice({
-      name: 'Microsoft Yunxi Online - Chinese (Mainland)',
-      lang: 'zh-CN'
-    });
-    const huihui = scoreZhVoice({
+      lang: 'zh-CN',
+      localService: false
+    };
+    const huihui = {
       name: 'Microsoft Huihui - Chinese (Simplified, PRC)',
-      lang: 'zh-CN'
-    });
+      lang: 'zh-CN',
+      localService: true
+    };
+    const tingting = {
+      name: 'Tingting',
+      lang: 'zh-CN',
+      localService: true
+    };
+    const zhTwLocal = {
+      name: 'Meijia',
+      lang: 'zh-TW',
+      localService: true
+    };
 
-    expect(xiaoxiao.isNeural).toBe(true);
-    expect(google.isNeural).toBe(true);
-    expect(huihui.isNeural).toBe(false);
-    expect(xiaoxiao.score).toBeGreaterThan(yunxi.score);
-    expect(xiaoxiao.score).toBeGreaterThan(huihui.score);
-    expect(google.score).toBeGreaterThan(huihui.score);
+    expect(isGoogleVoice(google)).toBe(true);
+    expect(scoreZhVoice(google).score).toBe(-1);
+    expect(selectBestDomesticZhVoice([google])).toBeNull();
+
+    // Priority 1: Microsoft female voices beat Google and local voices
+    expect(selectBestDomesticZhVoice([google, tingting, huihui, xiaoxiao])).toEqual(
+      xiaoxiao
+    );
+
+    // Priority 2: Local zh-CN voice (macOS Tingting) selected when no Microsoft voice exists
+    expect(selectBestDomesticZhVoice([google, zhTwLocal, tingting])).toEqual(
+      tingting
+    );
+
+    // Fallback: Local zh* voice selected over Google
+    expect(selectBestDomesticZhVoice([google, zhTwLocal])).toEqual(zhTwLocal);
   });
 
   it('rejects SPA text/html or tiny blobs in isValidAudioResponse to guarantee local voice fallback', () => {

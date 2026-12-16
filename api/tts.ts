@@ -2,7 +2,13 @@ export const config = {
   runtime: 'edge'
 };
 
-function getEnv(name: string): string {
+export type EnvMap = Record<string, unknown>;
+
+function getEnv(name: string, env?: EnvMap): string {
+  const fromArg = env?.[name];
+  if (typeof fromArg === 'string' && fromArg.trim()) {
+    return fromArg.trim();
+  }
   const g = globalThis as unknown as {
     process?: { env?: Record<string, string | undefined> };
   };
@@ -18,7 +24,11 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-async function handleTtsRequest(text: string, rate: number): Promise<Response> {
+async function handleTtsRequest(
+  text: string,
+  rate: number,
+  env?: EnvMap
+): Promise<Response> {
   const cleanText = text.trim().slice(0, 24);
   if (!cleanText) {
     return new Response(JSON.stringify({ error: 'Missing text' }), {
@@ -27,9 +37,9 @@ async function handleTtsRequest(text: string, rate: number): Promise<Response> {
     });
   }
 
-  const azureKey = getEnv('AZURE_SPEECH_KEY');
-  const azureRegion = getEnv('AZURE_SPEECH_REGION');
-  const voiceName = getEnv('TTS_VOICE') || 'zh-CN-XiaoxiaoNeural';
+  const azureKey = getEnv('AZURE_SPEECH_KEY', env);
+  const azureRegion = getEnv('AZURE_SPEECH_REGION', env);
+  const voiceName = getEnv('TTS_VOICE', env) || 'zh-CN-XiaoxiaoNeural';
 
   // Path A: Azure Cognitive Services Neural TTS (gentle primary-school teacher tone)
   if (azureKey && azureRegion) {
@@ -75,9 +85,9 @@ async function handleTtsRequest(text: string, rate: number): Promise<Response> {
     }
   }
 
-  // Path B: OpenAI-compatible TTS endpoint (e.g. edge-tts proxy / OpenAI / custom)
-  const ttsApiUrl = getEnv('TTS_API_URL');
-  const ttsApiKey = getEnv('TTS_API_KEY');
+  // Path B: OpenAI-compatible TTS endpoint (e.g. SiliconFlow / edge-tts proxy / OpenAI)
+  const ttsApiUrl = getEnv('TTS_API_URL', env);
+  const ttsApiKey = getEnv('TTS_API_KEY', env);
   if (ttsApiUrl) {
     try {
       const headers: Record<string, string> = {
@@ -90,7 +100,7 @@ async function handleTtsRequest(text: string, rate: number): Promise<Response> {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          model: getEnv('TTS_MODEL') || 'tts-1',
+          model: getEnv('TTS_MODEL', env) || 'tts-1',
           voice: voiceName,
           input: cleanText,
           speed: rate
@@ -120,12 +130,15 @@ async function handleTtsRequest(text: string, rate: number): Promise<Response> {
   });
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export async function handleTtsEntry(
+  req: Request,
+  env?: EnvMap
+): Promise<Response> {
   if (req.method === 'GET') {
     const url = new URL(req.url);
     const text = url.searchParams.get('text') || '';
     const rate = Number(url.searchParams.get('rate') || '0.9');
-    return handleTtsRequest(text, Number.isFinite(rate) ? rate : 0.9);
+    return handleTtsRequest(text, Number.isFinite(rate) ? rate : 0.9, env);
   }
 
   if (req.method === 'POST') {
@@ -133,7 +146,8 @@ export default async function handler(req: Request): Promise<Response> {
       const body = (await req.json()) as { text?: string; rate?: number };
       return handleTtsRequest(
         String(body.text || ''),
-        typeof body.rate === 'number' ? body.rate : 0.9
+        typeof body.rate === 'number' ? body.rate : 0.9,
+        env
       );
     } catch {
       return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
@@ -147,4 +161,8 @@ export default async function handler(req: Request): Promise<Response> {
     status: 405,
     headers: { 'Content-Type': 'application/json' }
   });
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  return handleTtsEntry(req);
 }

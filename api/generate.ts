@@ -2,6 +2,8 @@ export const config = {
   runtime: 'edge'
 };
 
+export type EnvMap = Record<string, unknown>;
+
 interface QuotaCheckResult {
   allowed: boolean;
   remaining: number;
@@ -22,7 +24,11 @@ function getTodayBeijingStr(): string {
   return new Date(nowUtcMs).toISOString().slice(0, 10);
 }
 
-function getEnv(name: string): string {
+function getEnv(name: string, env?: EnvMap): string {
+  const fromArg = env?.[name];
+  if (typeof fromArg === 'string' && fromArg.trim()) {
+    return fromArg.trim();
+  }
   const g = globalThis as unknown as {
     process?: { env?: Record<string, string | undefined> };
   };
@@ -36,13 +42,17 @@ function normalizeSupabaseUrl(url: string): string {
     .replace(/\/+$/, '');
 }
 
-async function resolveSubjectKey(req: Request, today: string): Promise<string> {
+async function resolveSubjectKey(
+  req: Request,
+  today: string,
+  env?: EnvMap
+): Promise<string> {
   const authHeader = req.headers.get('authorization') || '';
   const supabaseUrl = normalizeSupabaseUrl(
-    getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL')
+    getEnv('SUPABASE_URL', env) || getEnv('VITE_SUPABASE_URL', env)
   );
   const supabaseAnonKey =
-    getEnv('SUPABASE_ANON_KEY') || getEnv('VITE_SUPABASE_ANON_KEY');
+    getEnv('SUPABASE_ANON_KEY', env) || getEnv('VITE_SUPABASE_ANON_KEY', env);
 
   if (authHeader.startsWith('Bearer ') && supabaseUrl && supabaseAnonKey) {
     const token = authHeader.slice(7).trim();
@@ -72,7 +82,7 @@ async function resolveSubjectKey(req: Request, today: string): Promise<string> {
     req.headers.get('cf-connecting-ip') ||
     req.headers.get('x-real-ip') ||
     'unknown';
-  const salt = getEnv('QUOTA_HASH_SALT') || 'shuangpin-pulse';
+  const salt = getEnv('QUOTA_HASH_SALT', env) || 'shuangpin-pulse';
   const ipHash = await sha256Hex(`${clientIp}::${today}::${salt}`);
   return `ip:${ipHash.slice(0, 24)}`;
 }
@@ -80,12 +90,13 @@ async function resolveSubjectKey(req: Request, today: string): Promise<string> {
 async function consumeQuota(
   subjectKey: string,
   today: string,
-  limit: number
+  limit: number,
+  env?: EnvMap
 ): Promise<QuotaCheckResult> {
   const supabaseUrl = normalizeSupabaseUrl(
-    getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL')
+    getEnv('SUPABASE_URL', env) || getEnv('VITE_SUPABASE_URL', env)
   );
-  const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY', env);
 
   if (supabaseUrl && serviceRoleKey) {
     try {
@@ -162,7 +173,10 @@ function sanitizeJsonResponse(rawText: string) {
   };
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export async function handleGenerateRequest(
+  req: Request,
+  env?: EnvMap
+): Promise<Response> {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
       status: 405,
@@ -170,7 +184,7 @@ export default async function handler(req: Request): Promise<Response> {
     });
   }
 
-  const aiApiKey = getEnv('AI_API_KEY');
+  const aiApiKey = getEnv('AI_API_KEY', env);
   if (!aiApiKey) {
     return new Response(
       JSON.stringify({ error: 'Edge AI proxy not configured' }),
@@ -196,10 +210,10 @@ export default async function handler(req: Request): Promise<Response> {
     });
   }
 
-  const dailyLimit = Math.max(1, Number(getEnv('AI_DAILY_LIMIT') || '3'));
+  const dailyLimit = Math.max(1, Number(getEnv('AI_DAILY_LIMIT', env) || '3'));
   const today = getTodayBeijingStr();
-  const subjectKey = await resolveSubjectKey(req, today);
-  const quota = await consumeQuota(subjectKey, today, dailyLimit);
+  const subjectKey = await resolveSubjectKey(req, today, env);
+  const quota = await consumeQuota(subjectKey, today, dailyLimit, env);
 
   if (!quota.allowed) {
     return new Response(
@@ -209,9 +223,9 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const baseUrl = (
-    getEnv('AI_API_BASE_URL') || 'https://api.deepseek.com/v1'
+    getEnv('AI_API_BASE_URL', env) || 'https://api.deepseek.com/v1'
   ).replace(/\/+$/, '');
-  const model = getEnv('AI_MODEL') || 'deepseek-chat';
+  const model = getEnv('AI_MODEL', env) || 'deepseek-chat';
 
   try {
     const upstreamResp = await fetch(`${baseUrl}/chat/completions`, {
@@ -267,4 +281,8 @@ export default async function handler(req: Request): Promise<Response> {
       headers: { 'Content-Type': 'application/json' }
     });
   }
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  return handleGenerateRequest(req);
 }

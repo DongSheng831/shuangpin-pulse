@@ -119,11 +119,36 @@ export async function generateTargetedTraining(
       };
     }
 
+    if (ct.includes('application/json')) {
+      let errDetail = '';
+      try {
+        const errBody = (await resp.json()) as { error?: string };
+        errDetail = errBody?.error || '';
+      } catch {
+        errDetail = '';
+      }
+      if (resp.status === 503) {
+        return {
+          ok: false,
+          reason: 'edge_unavailable',
+          message:
+            '当前站点尚未配置站长免费 AI 密钥（AI_API_KEY）；你可以在下方填入自己的 Key 或使用免 Key 复制 Prompt。'
+        };
+      }
+      if (resp.status === 502) {
+        return {
+          ok: false,
+          reason: 'edge_unavailable',
+          message: `免费 AI 上游服务暂不可用（${errDetail || 'HTTP 502'}），请稍后重试或使用自己的 Key。`
+        };
+      }
+    }
+
     return {
       ok: false,
       reason: 'edge_unavailable',
       message:
-        '当前为本地纯前端预览，部署到 Vercel 并配置站长 API Key 后自动开启每日 3 次免费体验；你现在可以先在下方填入自己的 Key 或使用免 Key 复制 Prompt 测试。'
+        '当前为本地纯前端预览，部署并配置站长 API Key 后自动开启每日 3 次免费体验；你现在可以先在下方填入自己的 Key 或使用免 Key 复制 Prompt 测试。'
     };
   } catch {
     return {

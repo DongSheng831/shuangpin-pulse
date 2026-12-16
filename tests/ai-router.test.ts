@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { handleGenerateRequest } from '../api/generate';
 import { buildWeaknessPrompt } from '../src/core/ai/promptBuilder';
 import { generateTargetedTraining } from '../src/core/ai/router';
 import { createDefaultByokConfig } from '../src/core/ai/types';
@@ -176,5 +177,28 @@ describe('Transparent 3-Step AI Router & Prompt Safety', () => {
       expect(resHtmlFallback.reason).toBe('edge_unavailable');
       expect(resHtmlFallback.message).toContain('本地纯前端预览');
     }
+  });
+
+  it('reads Cloudflare Pages non-enumerable Proxy context.env without returning 503', async () => {
+    const proxyEnv = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === 'AI_API_KEY') return 'sk-cf-secret-test';
+          if (prop === 'AI_API_BASE_URL') return 'https://invalid.local/v1';
+          return undefined;
+        }
+      }
+    ) as Record<string, unknown>;
+
+    const req = new Request('https://example.pages.dev/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: '测试短文生成' })
+    });
+
+    const resp = await handleGenerateRequest(req, proxyEnv);
+    // Should NOT be 503 (env not configured); it should proceed to upstream fetch (502 in offline test)
+    expect(resp.status).not.toBe(503);
   });
 });

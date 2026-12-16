@@ -29,9 +29,18 @@ function getEnv(name: string): string {
   return (g.process?.env?.[name] || '').trim();
 }
 
+function normalizeSupabaseUrl(url: string): string {
+  return url
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
 async function resolveSubjectKey(req: Request, today: string): Promise<string> {
   const authHeader = req.headers.get('authorization') || '';
-  const supabaseUrl = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+  const supabaseUrl = normalizeSupabaseUrl(
+    getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL')
+  );
   const supabaseAnonKey =
     getEnv('SUPABASE_ANON_KEY') || getEnv('VITE_SUPABASE_ANON_KEY');
 
@@ -73,20 +82,26 @@ async function consumeQuota(
   today: string,
   limit: number
 ): Promise<QuotaCheckResult> {
-  const supabaseUrl = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+  const supabaseUrl = normalizeSupabaseUrl(
+    getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL')
+  );
   const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
 
   if (supabaseUrl && serviceRoleKey) {
     try {
+      const rpcHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        apikey: serviceRoleKey
+      };
+      if (serviceRoleKey.startsWith('eyJ')) {
+        rpcHeaders.Authorization = `Bearer ${serviceRoleKey}`;
+      }
+
       const rpcResp = await fetch(
         `${supabaseUrl}/rest/v1/rpc/consume_ai_quota`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`
-          },
+          headers: rpcHeaders,
           body: JSON.stringify({
             p_subject_key: subjectKey,
             p_date: today,

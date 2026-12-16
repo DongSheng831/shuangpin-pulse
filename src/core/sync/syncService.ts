@@ -10,6 +10,19 @@ export interface SyncAuthState {
   session: Session | null;
 }
 
+export function maskEmail(email: string | null | undefined): string {
+  const trimmed = String(email || '').trim();
+  if (!trimmed) return '已脱敏账号';
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 0 || atIdx === trimmed.length - 1) return '***';
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  if (!domain) return '***';
+  const chars = Array.from(local);
+  const prefix = chars.length >= 3 ? chars.slice(0, 2).join('') : chars[0];
+  return `${prefix}***@${domain}`;
+}
+
 export async function getInitialAuthState(): Promise<SyncAuthState> {
   const client = getSupabaseClient();
   if (!client) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CAMP_META, type CampCategory } from '../core/corpus/presets';
+import { BOARD_MIN_ACCURACY } from '../core/leaderboard/clinicalService';
 import { getScheme, listSchemes } from '../core/schemes/registry';
 import type { SchemeId } from '../core/schemes/types';
 
@@ -179,7 +180,7 @@ export const Masthead: React.FC<MastheadProps> = ({
             setOpenMenu(null);
             onEnterClinicalMode();
           }}
-          title="60 秒临床压测 · 首键启动倒计时，准确率 ≥ 98% 计入周度稳健榜"
+          title={`60 秒临床压测 · 首键启动倒计时，准确率 ≥ ${BOARD_MIN_ACCURACY}% 计入周度稳健榜`}
         >
           <span>60s 压测</span>
         </button>
@@ -279,7 +280,7 @@ export const Masthead: React.FC<MastheadProps> = ({
             setOpenMenu(null);
             onOpenWeeklyBoard();
           }}
-          title="Weekly Index 周度稳健榜 · 准确率 ≥ 98% 入榜"
+          title={`Weekly Index 周度稳健榜 · 准确率 ≥ ${BOARD_MIN_ACCURACY}% 入榜`}
         >
           <span>周榜</span>
         </button>
@@ -294,7 +295,7 @@ export const Masthead: React.FC<MastheadProps> = ({
           title="可选跨设备云端同步"
         >
           {isCloudSignedIn && <span className="dot-sync" />}
-          <span>{isCloudSignedIn ? userLabel || '已登录' : '登录'}</span>
+          <span>{isCloudSignedIn ? userLabel || '匿名诊友' : '登录'}</span>
         </button>
 
         <button

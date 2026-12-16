@@ -10,6 +10,7 @@ import {
 } from '../src/core/leaderboard/clinicalService';
 import { parseTextToTokens } from '../src/core/pinyin/encoder';
 import { getScheme } from '../src/core/schemes/registry';
+import { maskEmail } from '../src/core/sync/syncService';
 
 describe('Clinical Stress Test & Weekly Steadiness Board', () => {
   it('maps frontend SchemeId to exact Supabase DB scheme names bidirectionally', () => {
@@ -77,5 +78,15 @@ describe('Clinical Stress Test & Weekly Steadiness Board', () => {
     const tokens = parseTextToTokens(passage.text, getScheme('zrm'));
     const hanCount = tokens.filter((t) => t.isHan).length;
     expect(hanCount).toBeGreaterThanOrEqual(400);
+  });
+
+  it('masks email addresses strictly while preserving domain and minimal prefix', () => {
+    expect(maskEmail('abcdef@gmail.com')).toBe('ab***@gmail.com');
+    expect(maskEmail('abc@163.com')).toBe('ab***@163.com');
+    expect(maskEmail('ab@qq.com')).toBe('a***@qq.com');
+    expect(maskEmail('a@qq.com')).toBe('a***@qq.com');
+    expect(maskEmail('')).toBe('已脱敏账号');
+    expect(maskEmail(null)).toBe('已脱敏账号');
+    expect(maskEmail('invalid-email')).toBe('***');
   });
 });

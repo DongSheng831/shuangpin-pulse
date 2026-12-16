@@ -4,6 +4,8 @@ import { getSupabaseClient, isSupabaseConfigured } from '../sync/supabaseClient'
 
 export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
 
+export const BOARD_MIN_ACCURACY = 90;
+
 export interface ClinicalTelemetry {
   mean_iki: number;
   std_iki: number;
@@ -176,7 +178,7 @@ export function buildClinicalPassage(): ArticleItem {
   const selected = shuffled.slice(0, Math.min(10, shuffled.length));
   return {
     title: '60 秒临床压测 · 全域稳健基准',
-    focus: '首键触发 60 秒倒计时 · 准确率 ≥ 98.00% 计入本周稳健榜',
+    focus: `首键触发 60 秒倒计时 · 准确率 ≥ ${BOARD_MIN_ACCURACY.toFixed(2)}% 计入本周稳健榜`,
     text: selected.map((item) => item.text).join('')
   };
 }

@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  upsertLeaderboardCallsign,
+  validateCallsign,
+  type LeaderboardProfile
+} from '../core/leaderboard/clinicalService';
+import type { SchemeId } from '../core/schemes/types';
+import {
   deleteCloudArchive,
+  maskEmail,
   sendEmailOtp,
   signOutCloud,
   verifyEmailOtp,
@@ -10,6 +17,10 @@ import {
 interface SyncModalProps {
   open: boolean;
   authState: SyncAuthState;
+  schemeId: SchemeId;
+  leaderboardProfile: LeaderboardProfile | null;
+  leaderboardProfileLoaded: boolean;
+  onProfileSaved: (profile: LeaderboardProfile) => void;
   syncing: boolean;
   lastSyncedAt: number | null;
   onClose: () => void;
@@ -25,6 +36,10 @@ const PREVIEW_MODE_NOTICE =
 export const SyncModal: React.FC<SyncModalProps> = ({
   open,
   authState,
+  schemeId,
+  leaderboardProfile,
+  leaderboardProfileLoaded,
+  onProfileSaved,
   syncing,
   lastSyncedAt,
   onClose,
@@ -41,6 +56,9 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   const [verifying, setVerifying] = useState(false);
   const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
   const [deletingCloud, setDeletingCloud] = useState(false);
+  const [callsignInput, setCallsignInput] = useState('');
+  const [savingCallsign, setSavingCallsign] = useState(false);
+  const [callsignError, setCallsignError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -54,8 +72,11 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   useEffect(() => {
     if (!open) {
       setConfirmDeleteCloud(false);
+      setCallsignError('');
+    } else {
+      setCallsignInput(leaderboardProfile?.callsign || '');
     }
-  }, [open]);
+  }, [open, leaderboardProfile?.callsign]);
 
   if (!open) return null;
 
@@ -122,6 +143,31 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     }
   };
 
+  const handleSaveCallsign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authState.user || savingCallsign) return;
+    const check = validateCallsign(callsignInput);
+    if (!check.ok) {
+      setCallsignError(check.error || '昵称长度需为 2–16 个字符');
+      return;
+    }
+    setCallsignError('');
+    setSavingCallsign(true);
+    const res = await upsertLeaderboardCallsign({
+      userId: authState.user.id,
+      callsign: check.value,
+      schemeId,
+      showOnBoard: leaderboardProfile?.show_on_board ?? true
+    });
+    setSavingCallsign(false);
+    if (res.ok && res.profile) {
+      onProfileSaved(res.profile);
+      onToast('昵称已保存，顶栏与周榜已同步');
+    } else {
+      setCallsignError(res.error || '保存昵称失败，请稍后重试');
+    }
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -143,6 +189,20 @@ export const SyncModal: React.FC<SyncModalProps> = ({
         <div className="modal-body">
           {authState.user ? (
             <>
+              {leaderboardProfileLoaded && !leaderboardProfile?.callsign && (
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    border: '1px solid var(--line-hair)',
+                    background: 'var(--bg-paper)',
+                    fontSize: 12,
+                    color: 'var(--ink-secondary)'
+                  }}
+                >
+                  当前显示为「匿名诊友」，设置 2–16 字昵称后将同步展示于顶栏与周度稳健榜。
+                </div>
+              )}
+
               <div
                 style={{
                   padding: '12px 14px',
@@ -152,7 +212,10 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                 }}
               >
                 <div>
-                  已登录账号：<strong>{authState.user.email || authState.user.id}</strong>
+                  当前昵称：<strong>{leaderboardProfile?.callsign || '匿名诊友'}</strong>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 4 }}>
+                  登录邮箱：<span className="tabular-nums">{maskEmail(authState.user.email)}</span>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
                   {lastSyncedAt
@@ -160,6 +223,37 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                     : '登录时已自动将本地档案与云端无感合并'}
                 </div>
               </div>
+
+              <form className="inline-callsign-box" onSubmit={handleSaveCallsign}>
+                <label className="field-label" htmlFor="sync-callsign-input">
+                  昵称设置（2–16 字 · 全站通用）
+                </label>
+                <div className="inline-callsign-row">
+                  <input
+                    id="sync-callsign-input"
+                    type="text"
+                    maxLength={16}
+                    className="field-input"
+                    placeholder="输入昵称（2–16 字）"
+                    value={callsignInput}
+                    onChange={(e) => {
+                      setCallsignInput(e.target.value);
+                      if (callsignError) setCallsignError('');
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="btn-mag primary"
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={savingCallsign}
+                  >
+                    {savingCallsign ? '保存中...' : '保存昵称'}
+                  </button>
+                </div>
+                {callsignError && (
+                  <div style={{ fontSize: 12, color: 'var(--vermilion)' }}>{callsignError}</div>
+                )}
+              </form>
 
               <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', gap: 8 }}>

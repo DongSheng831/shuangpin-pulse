@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BOARD_MIN_ACCURACY,
   formatIssueLabel,
   upsertLeaderboardCallsign,
   validateCallsign,
@@ -109,7 +110,7 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
       if (submitState.eligible) {
         return (
           <div className="clinical-status-box eligible">
-            <div>已通过 60 秒稳健校验（准确率 ≥ 98.00%）</div>
+            <div>已通过 60 秒稳健校验（准确率 ≥ {BOARD_MIN_ACCURACY.toFixed(2)}%）</div>
             {profile?.callsign ? (
               <div className="clinical-status-sub">
                 {profile.show_on_board
@@ -128,8 +129,8 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
       let reason = '未通过节律防作弊校验，成绩已留存本地记录';
       if (result.charCount <= 0) {
         reason = '本轮未完成有效汉字，未计入周度稳健榜';
-      } else if (result.accuracy < 98) {
-        reason = '准确率未达 98.00% 入榜门槛，成绩已留存本地与云端记录';
+      } else if (result.accuracy < BOARD_MIN_ACCURACY) {
+        reason = `准确率未达 ${BOARD_MIN_ACCURACY.toFixed(2)}% 入榜门槛，成绩已留存本地与云端记录`;
       }
       return <div className="clinical-status-box">{reason}</div>;
     }
@@ -171,7 +172,10 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
               <div
                 className="stat-val tabular-nums"
                 style={{
-                  color: result.accuracy >= 98 ? 'var(--pine)' : 'var(--vermilion)'
+                  color:
+                    result.accuracy >= BOARD_MIN_ACCURACY
+                      ? 'var(--pine)'
+                      : 'var(--vermilion)'
                 }}
               >
                 {result.accuracy.toFixed(2)}%

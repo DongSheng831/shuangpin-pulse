@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  BOARD_MIN_ACCURACY,
   fetchWeeklySteadinessBoard,
   formatIssueLabel,
   getCurrentShanghaiWeekKey,
@@ -155,7 +156,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
             <div className="board-issue-eyebrow">{issueLabel}</div>
             <div className="modal-title">Weekly Index · 周度稳健榜</div>
             <div className="board-sub-caption">
-              仅收录当周 60 秒临床压测准确率 ≥ 98.00% 的最佳有效成绩（TOP 50）
+              仅收录当周 60 秒临床压测准确率 ≥ {BOARD_MIN_ACCURACY.toFixed(2)}% 的最佳有效成绩（TOP 50）
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

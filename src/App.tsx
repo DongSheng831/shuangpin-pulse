@@ -1194,15 +1194,8 @@ export default function App() {
 
   const userLabel = useMemo(() => {
     if (!authState.user) return null;
-    if (leaderboardProfile?.callsign) return leaderboardProfile.callsign;
-    const email = authState.user.email;
-    if (email) {
-      const prefix = email.split('@')[0] || '';
-      if (prefix) {
-        return prefix.length > 10 ? `${prefix.slice(0, 10)}…` : prefix;
-      }
-    }
-    return '已登录';
+    const callsign = leaderboardProfile?.callsign?.trim();
+    return callsign || '匿名诊友';
   }, [authState.user, leaderboardProfile]);
 
   return (
@@ -1498,6 +1491,10 @@ export default function App() {
       <SyncModal
         open={syncOpen}
         authState={authState}
+        schemeId={prefs.schemeId}
+        leaderboardProfile={leaderboardProfile}
+        leaderboardProfileLoaded={leaderboardProfileLoaded}
+        onProfileSaved={(nextProfile) => setLeaderboardProfile(nextProfile)}
         syncing={syncing}
         lastSyncedAt={lastSyncedAt}
         onClose={() => setSyncOpen(false)}

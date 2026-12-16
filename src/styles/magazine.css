@@ -2200,3 +2200,205 @@ svg.ico {
   border: 1px solid var(--line-strong);
   color: var(--ink-primary);
 }
+
+/* ==========================================================================
+   10. 60 秒压测紧迫感精密计时器横幅 (Clinical Chronometer Banner)
+   ========================================================================== */
+.clinical-chrono-banner {
+  width: 100%;
+  max-width: 720px;
+  margin: 14px auto 0;
+  padding: 12px 18px 10px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.clinical-chrono-banner.state-running {
+  border-color: var(--line-strong);
+  background: var(--bg-paper);
+}
+
+.clinical-chrono-banner.state-warning {
+  border-color: var(--vermilion);
+  background: var(--bg-paper);
+}
+
+.clinical-chrono-banner.state-critical {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+}
+
+.clinical-chrono-banner.state-finished {
+  border-color: var(--line-strong);
+  opacity: 0.72;
+}
+
+.chrono-main-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.chrono-flank {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chrono-flank-right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.chrono-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+}
+
+.chrono-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.state-warning .chrono-status,
+.state-critical .chrono-status {
+  color: var(--vermilion);
+}
+
+.chrono-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-primary);
+  animation: chrono-dot-pulse 1s ease-in-out infinite;
+}
+
+.state-warning .chrono-live-dot,
+.state-critical .chrono-live-dot {
+  background: var(--vermilion);
+}
+
+@keyframes chrono-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.chrono-readout {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  font-family: var(--font-mono);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: var(--ink-primary);
+}
+
+.chrono-whole {
+  font-size: clamp(36px, 4.4vw, 48px);
+  font-weight: 700;
+}
+
+.chrono-decimal {
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.chrono-unit {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-muted);
+  margin-left: 6px;
+}
+
+.state-warning .chrono-decimal {
+  color: var(--vermilion);
+}
+
+.state-critical .chrono-readout,
+.state-critical .chrono-decimal,
+.state-critical .chrono-unit {
+  color: var(--vermilion);
+}
+
+@keyframes chrono-kick {
+  0% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.chrono-kick {
+  animation: chrono-kick 0.18s ease-out;
+}
+
+.chrono-telemetry {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.chrono-ruler-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chrono-bar-track {
+  width: 100%;
+  height: 4px;
+  background: var(--line-hair);
+  overflow: hidden;
+}
+
+.chrono-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--ink-primary);
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+}
+
+.state-warning .chrono-bar-fill,
+.state-critical .chrono-bar-fill {
+  background: var(--vermilion);
+}
+
+.chrono-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 768px) {
+  .clinical-chrono-banner {
+    padding: 10px 12px 8px;
+  }
+  .chrono-main-row {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 6px;
+  }
+  .chrono-flank-right {
+    display: none;
+  }
+  .chrono-flank-left {
+    align-items: center;
+  }
+}

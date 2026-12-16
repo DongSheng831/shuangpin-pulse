@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import { ClassroomModal } from './components/ClassroomModal';
+import { ClinicalCountdownBanner } from './components/ClinicalCountdownBanner';
 import {
   ClinicalResultModal,
   type ClinicalSubmitState
@@ -133,6 +134,7 @@ export default function App() {
   const [practiceMode, setPracticeMode] = useState<'practice' | 'clinical'>('practice');
   const [clinicalPassage, setClinicalPassage] = useState<ArticleItem | null>(null);
   const [clinicalPhase, setClinicalPhase] = useState<'idle' | 'running' | 'finished'>('idle');
+  const [clinicalStartPerfMs, setClinicalStartPerfMs] = useState(0);
   const [clinicalRemainingSec, setClinicalRemainingSec] = useState(60);
   const [clinicalResult, setClinicalResult] = useState<ClinicalRunSummary | null>(null);
   const [clinicalSubmitState, setClinicalSubmitState] = useState<ClinicalSubmitState>({
@@ -374,6 +376,7 @@ export default function App() {
       wrongChars: []
     };
     setClinicalPhase('idle');
+    setClinicalStartPerfMs(0);
     setClinicalRemainingSec(60);
     setClinicalResult(null);
     setClinicalSubmitState({ status: 'idle' });
@@ -544,8 +547,10 @@ export default function App() {
         sessionStartRef.current = performance.now();
       }
       if (practiceMode === 'clinical' && clinicalPhase === 'idle') {
-        clinicalStartPerfRef.current = performance.now();
+        const startedAt = performance.now();
+        clinicalStartPerfRef.current = startedAt;
         clinicalFinishedRef.current = false;
+        setClinicalStartPerfMs(startedAt);
         setClinicalPhase('running');
         setClinicalRemainingSec(60);
         if (authState.user) {
@@ -1283,6 +1288,16 @@ export default function App() {
       <div className="progress-track">
         <div className="progress-fill" style={{ width: `${progressPct}%` }} />
       </div>
+
+      {practiceMode === 'clinical' && (
+        <ClinicalCountdownBanner
+          phase={clinicalPhase}
+          startPerfMs={clinicalStartPerfMs}
+          wpm={sessionMetrics.wpm}
+          acc={sessionMetrics.acc}
+          doneHan={doneHan}
+        />
+      )}
 
       {coachBanner && (
         <div className="ai-coach-note" style={{ marginTop: 14 }}>

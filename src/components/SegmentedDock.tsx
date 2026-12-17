@@ -5,11 +5,13 @@ import type { HintMode } from './TypingStage';
 interface SegmentedDockProps {
   hintMode: HintMode;
   soundMode: SoundMode;
+  showMobileKeyboard?: boolean;
   onCycleHint: () => void;
   onReplayVoice: () => void;
   onCycleSound: () => void;
   onNextArticle: () => void;
   onRestart: () => void;
+  onToggleMobileKeyboard?: () => void;
 }
 
 const HINT_LABEL: Record<HintMode, string> = {
@@ -21,11 +23,13 @@ const HINT_LABEL: Record<HintMode, string> = {
 export const SegmentedDock: React.FC<SegmentedDockProps> = ({
   hintMode,
   soundMode,
+  showMobileKeyboard = false,
   onCycleHint,
   onReplayVoice,
   onCycleSound,
   onNextArticle,
-  onRestart
+  onRestart,
+  onToggleMobileKeyboard
 }) => {
   return (
     <div className="whisper-dock">
@@ -102,6 +106,21 @@ export const SegmentedDock: React.FC<SegmentedDockProps> = ({
           <span>重练</span>
           <kbd>Alt+R</kbd>
         </button>
+
+        {onToggleMobileKeyboard && (
+          <button
+            type="button"
+            className={`seg-btn seg-mobile-only ${showMobileKeyboard ? 'active' : ''}`}
+            onClick={onToggleMobileKeyboard}
+            title="展开或收起 26 键方案键位图"
+          >
+            <svg className="ico" viewBox="0 0 24 24">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h12" />
+            </svg>
+            <span>{showMobileKeyboard ? '收起键位' : '键位图'}</span>
+          </button>
+        )}
       </div>
     </div>
   );

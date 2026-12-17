@@ -48,6 +48,21 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+/**
+ * Synchronously unlocks/resumes Web Audio inside a user tap/click gesture
+ * so iOS Safari and WeChat WKWebView can play keystrokes immediately.
+ */
+export function unlockAudioContext(): void {
+  try {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+  } catch {
+    // Ignore autoplay unlock errors
+  }
+}
+
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
     return cachedNoiseBuffer;

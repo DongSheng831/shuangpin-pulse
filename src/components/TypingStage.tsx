@@ -1,4 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
+import {
+  hasNonAsciiOrImeMarker,
+  isMobileOrTouchInputEnv,
+  MOBILE_IME_WARNING,
+  MOBILE_INPUT_SENTINEL,
+  parseMobileCompositionEnd,
+  parseMobileInputValue
+} from '../core/input/mobileInput';
 import type { TypingToken } from '../core/pinyin/encoder';
 
 export type HintMode = 'hidden' | 'current' | 'all';
@@ -24,6 +32,13 @@ interface TypingStageProps {
   imeWarning: string;
   schemeName: string;
   isClinicalMode?: boolean;
+  usesSemicolon: boolean;
+  anyModalOpen: boolean;
+  onMobileKey: (key: string) => void;
+  onMobileBackspace: () => void;
+  onMobileImeWarning: (msg: string) => void;
+  onStageTapUnlockAudio: () => void;
+  viewportResizeNonce?: number;
 }
 
 export const TypingStage: React.FC<TypingStageProps> = ({
@@ -39,21 +54,201 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   diagFeedback,
   imeWarning,
   schemeName,
-  isClinicalMode = false
+  isClinicalMode = false,
+  usesSemicolon,
+  anyModalOpen,
+  onMobileKey,
+  onMobileBackspace,
+  onMobileImeWarning,
+  onStageTapUnlockAudio,
+  viewportResizeNonce = 0
 }) => {
   const activeRef = useRef<HTMLSpanElement | null>(null);
+  const hiddenInputRef = useRef<HTMLInputElement | null>(null);
+  const isComposingRef = useRef(false);
+  const handledBeforeInputRef = useRef(false);
+
+  const resetSinkSentinel = useCallback(() => {
+    const el = hiddenInputRef.current;
+    if (!el) return;
+    if (el.value !== MOBILE_INPUT_SENTINEL) {
+      el.value = MOBILE_INPUT_SENTINEL;
+    }
+    try {
+      if (document.activeElement === el) {
+        el.setSelectionRange(1, 1);
+      }
+    } catch {
+      // Ignore selection errors on unsupported browsers
+    }
+  }, []);
+
+  useEffect(() => {
+    resetSinkSentinel();
+  }, [resetSinkSentinel]);
 
   useEffect(() => {
     if (activeRef.current && typeof activeRef.current.scrollIntoView === 'function') {
       activeRef.current.scrollIntoView({
         behavior: 'smooth',
-        block: isClinicalMode ? 'center' : 'nearest'
+        block: isClinicalMode || viewportResizeNonce > 0 ? 'center' : 'nearest'
       });
     }
-  }, [cursorIdx, isClinicalMode]);
+  }, [cursorIdx, isClinicalMode, viewportResizeNonce]);
+
+  useEffect(() => {
+    const el = hiddenInputRef.current;
+    if (!el) return;
+
+    const onBeforeInput = (e: InputEvent) => {
+      if (anyModalOpen) return;
+
+      if (e.inputType === 'deleteContentBackward' && !isComposingRef.current) {
+        handledBeforeInputRef.current = true;
+        if (e.cancelable) e.preventDefault();
+        onMobileBackspace();
+        resetSinkSentinel();
+        return;
+      }
+
+      if (
+        e.inputType === 'insertText' &&
+        !isComposingRef.current &&
+        typeof e.data === 'string' &&
+        e.data.length > 0
+      ) {
+        const parsed = parseMobileInputValue(e.data, usesSemicolon);
+        if (parsed.kind === 'ime_warning') {
+          handledBeforeInputRef.current = true;
+          if (e.cancelable) e.preventDefault();
+          onMobileImeWarning(MOBILE_IME_WARNING);
+          resetSinkSentinel();
+          return;
+        }
+        if (parsed.kind === 'keys' && e.cancelable) {
+          e.preventDefault();
+          handledBeforeInputRef.current = true;
+          for (const k of parsed.keys) {
+            onMobileKey(k);
+          }
+          resetSinkSentinel();
+        }
+      }
+    };
+
+    el.addEventListener('beforeinput', onBeforeInput);
+    return () => el.removeEventListener('beforeinput', onBeforeInput);
+  }, [
+    anyModalOpen,
+    onMobileBackspace,
+    onMobileImeWarning,
+    onMobileKey,
+    resetSinkSentinel,
+    usesSemicolon
+  ]);
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    onStageTapUnlockAudio();
+    if (anyModalOpen) return;
+
+    const shouldFocusMobileSink =
+      e.pointerType === 'touch' || isMobileOrTouchInputEnv();
+    if (shouldFocusMobileSink && hiddenInputRef.current) {
+      const el = hiddenInputRef.current;
+      el.value = MOBILE_INPUT_SENTINEL;
+      try {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(1, 1);
+      } catch {
+        el.focus();
+      }
+    }
+  };
+
+  const handleHiddenInput = (e: React.FormEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    if (anyModalOpen) {
+      resetSinkSentinel();
+      return;
+    }
+
+    if (isComposingRef.current) {
+      if (hasNonAsciiOrImeMarker(el.value)) {
+        onMobileImeWarning(MOBILE_IME_WARNING);
+      }
+      return;
+    }
+
+    if (handledBeforeInputRef.current) {
+      handledBeforeInputRef.current = false;
+      resetSinkSentinel();
+      return;
+    }
+
+    const parsed = parseMobileInputValue(el.value, usesSemicolon);
+    resetSinkSentinel();
+
+    if (parsed.kind === 'backspace') {
+      onMobileBackspace();
+    } else if (parsed.kind === 'ime_warning') {
+      onMobileImeWarning(MOBILE_IME_WARNING);
+    } else if (parsed.kind === 'keys') {
+      for (const k of parsed.keys) {
+        onMobileKey(k);
+      }
+    }
+  };
+
+  const handleCompositionStart = () => {
+    isComposingRef.current = true;
+  };
+
+  const handleCompositionUpdate = (e: React.CompositionEvent<HTMLInputElement>) => {
+    if (hasNonAsciiOrImeMarker(e.data)) {
+      onMobileImeWarning(MOBILE_IME_WARNING);
+    }
+  };
+
+  const handleCompositionEnd = (e: React.CompositionEvent<HTMLInputElement>) => {
+    isComposingRef.current = false;
+    handledBeforeInputRef.current = false;
+
+    const payload = e.data || e.currentTarget.value;
+    resetSinkSentinel();
+
+    if (anyModalOpen) return;
+
+    const parsed = parseMobileCompositionEnd(payload, usesSemicolon);
+    if (parsed.kind === 'ime_warning') {
+      onMobileImeWarning(MOBILE_IME_WARNING);
+    } else if (parsed.kind === 'keys') {
+      for (const k of parsed.keys) {
+        onMobileKey(k);
+      }
+    }
+  };
 
   return (
     <main className="stage-wrapper">
+      <input
+        ref={hiddenInputRef}
+        type="text"
+        inputMode="text"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="done"
+        data-typing-sink="true"
+        className="mobile-typing-sink"
+        aria-label="双拼隐藏输入框"
+        defaultValue={MOBILE_INPUT_SENTINEL}
+        onInput={handleHiddenInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionUpdate={handleCompositionUpdate}
+        onCompositionEnd={handleCompositionEnd}
+      />
+
       <div className={`diag-bar ${diagFeedback ? 'visible' : ''}`}>
         {diagFeedback && (
           <>
@@ -68,6 +263,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         className={`typing-stage ${isClinicalMode ? 'clinical-stage' : ''}`}
         tabIndex={0}
         aria-label="双拼练习区，请切换至英文输入法直接敲击键盘"
+        onPointerDown={handleStagePointerDown}
       >
         {tokens.map((t, idx) => {
           if (!t.isHan) {

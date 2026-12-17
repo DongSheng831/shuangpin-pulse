@@ -27,7 +27,7 @@ interface MastheadProps {
   onOpenSync: () => void;
 }
 
-type OpenMenu = 'scheme' | 'camp' | 'clinic' | null;
+type OpenMenu = 'scheme' | 'camp' | 'clinic' | 'mobile' | null;
 
 export const Masthead: React.FC<MastheadProps> = ({
   schemeId,
@@ -131,8 +131,8 @@ export const Masthead: React.FC<MastheadProps> = ({
         </div>
       </div>
 
-      {/* 2. 中间：核心练习模式（纯文字排版，底部 2px 实线高亮） */}
-      <nav className="mode-nav" aria-label="核心练习模式">
+      {/* 2. 中间：核心练习模式（纯文字排版，底部 2px 实线高亮，桌面端展示） */}
+      <nav className="mode-nav desktop-only" aria-label="核心练习模式">
         <div className="masthead-dropdown">
           <button
             type="button"
@@ -202,7 +202,127 @@ export const Masthead: React.FC<MastheadProps> = ({
 
       {/* 3. 右侧：病历库 / 周榜 / 登录 / 纯图标主题切换 */}
       <div className="tool-nav">
-        <div className="masthead-dropdown">
+        <div className="masthead-dropdown mobile-only-dropdown">
+          <button
+            type="button"
+            className="tool-link"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'mobile'}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === 'mobile' ? null : 'mobile'))
+            }
+          >
+            <span>菜单</span>
+            <span className="nav-caret" aria-hidden="true">
+              ▾
+            </span>
+            {hasDiagAlert && <span className="nav-alert-dot" aria-hidden="true" />}
+          </button>
+          {openMenu === 'mobile' && (
+            <div
+              className="masthead-menu align-right mobile-nav-menu"
+              role="menu"
+              aria-label="练习模式与病历库"
+            >
+              <div className="masthead-menu-group-label">练习模式</div>
+              {CAMP_META.map((camp) => {
+                const isSelected = isCampMode && currentCategory === camp.id;
+                return (
+                  <button
+                    key={camp.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
+                    className={`masthead-menu-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectCategory(camp.id);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <span>{camp.label}</span>
+                    {isSelected && <span className="menu-check">·</span>}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={isClinicalMode}
+                className={`masthead-menu-item ${isClinicalMode ? 'active' : ''}`}
+                onClick={() => {
+                  setOpenMenu(null);
+                  onEnterClinicalMode();
+                }}
+              >
+                <span>60s 压测</span>
+                {isClinicalMode && <span className="menu-check">·</span>}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={aiLoading}
+                className={`masthead-menu-item ${isTargetedMode ? 'active' : ''}`}
+                onClick={() => {
+                  setOpenMenu(null);
+                  onRunTargetedTraining();
+                }}
+              >
+                <span>{aiLoading ? '生成中...' : '靶向特训'}</span>
+                {isTargetedMode && <span className="menu-check">·</span>}
+              </button>
+
+              <div className="masthead-menu-divider" />
+              <div className="masthead-menu-group-label">病历库</div>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenProfile();
+                }}
+              >
+                <span>深度诊断</span>
+                {hasDiagAlert && <span className="dot-alert" />}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenMistake();
+                }}
+              >
+                <span>错词</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenMemory();
+                }}
+              >
+                <span>长期记忆</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenClassroom();
+                }}
+              >
+                <span>发音课堂</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="masthead-dropdown desktop-only">
           <button
             type="button"
             className="tool-link"

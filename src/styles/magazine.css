@@ -107,12 +107,13 @@ svg.ico {
    ========================================================================== */
 .magazine-shell {
   width: 100%;
-  max-width: 1560px;
-  min-height: 100dvh;
+  max-width: min(1560px, 100vw);
+  min-height: var(--app-vh, 100dvh);
   margin: 0 auto;
-  padding: 0 clamp(18px, 3vw, 48px);
+  padding: 0 clamp(14px, 3vw, 48px);
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 .masthead {
@@ -2609,4 +2610,293 @@ svg.ico {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--ink-muted);
+}
+
+/* ==========================================================================
+   12. 移动端原生键盘适配 & 窄屏极简响应式排版 (< 768px)
+   ========================================================================== */
+.mobile-typing-sink {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px; /* 防止 iOS Safari 聚焦时自动放大页面 */
+  caret-color: transparent;
+  background: transparent;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.mobile-only-dropdown,
+.seg-mobile-only {
+  display: none;
+}
+
+.masthead-menu-group-label {
+  padding: 6px 14px 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+.masthead-menu-divider {
+  height: 1px;
+  background: var(--line-hair);
+  margin: 4px 0;
+}
+
+@media (max-width: 768px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only-dropdown {
+    display: inline-flex;
+  }
+
+  .seg-mobile-only {
+    display: inline-flex;
+  }
+
+  .magazine-shell {
+    padding: 0 14px;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .masthead {
+    padding: 10px 0 8px;
+    min-height: 44px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .brand-col {
+    padding-bottom: 0;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .brand-title {
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .brand-slash {
+    font-size: 12px;
+  }
+
+  .scheme-trigger {
+    height: 26px;
+    padding: 0 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .tool-nav {
+    padding-bottom: 0;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .tool-link {
+    height: 28px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .tool-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .mobile-nav-menu {
+    min-width: 176px;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .sub-header {
+    padding: 8px 0;
+    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .article-meta {
+    gap: 6px;
+    width: 100%;
+  }
+
+  .article-title {
+    font-size: 13.5px;
+  }
+
+  .article-focus {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .metrics-strip {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+  }
+
+  .stage-wrapper {
+    padding: 10px 0 8px;
+    gap: 10px;
+  }
+
+  .soft-kb-open .stage-wrapper {
+    justify-content: flex-start;
+    padding-top: 4px;
+    gap: 6px;
+  }
+
+  .diag-bar {
+    min-height: 28px;
+    font-size: 12px;
+    gap: 6px;
+  }
+
+  .typing-stage {
+    padding: 10px 2px;
+    min-height: 108px;
+    row-gap: 14px;
+    column-gap: 2px;
+  }
+
+  .typing-stage.clinical-stage {
+    max-height: 185px;
+  }
+
+  .soft-kb-open .typing-stage.clinical-stage {
+    max-height: 145px;
+  }
+
+  .char-unit {
+    min-width: 1.15em;
+  }
+
+  .char-py {
+    font-size: 10.5px;
+    height: 14px;
+    margin-bottom: 2px;
+  }
+
+  .char-box {
+    font-size: 23px;
+    padding: 1px 3px 3px;
+  }
+
+  .char-punct {
+    font-size: 21px;
+    padding: 0 1px 4px;
+  }
+
+  .ime-hint {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  /* 手机端默认折叠 26 键图，避免与系统软键盘上下夹击 */
+  .keyboard-collapse-wrap {
+    display: none;
+  }
+
+  .keyboard-collapse-wrap.mobile-expanded {
+    display: block;
+  }
+
+  .keyboard-section {
+    padding: 10px 0 8px;
+    gap: 8px;
+  }
+
+  .kb-legend {
+    display: none;
+  }
+
+  .whisper-dock {
+    padding: 4px 0 12px;
+  }
+
+  .segmented-bar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .seg-btn {
+    height: 40px;
+    padding: 0 6px;
+    justify-content: center;
+    font-size: 12px;
+    border-bottom: 1px solid var(--line-hair);
+  }
+
+  .seg-btn:nth-child(3n) {
+    border-right: none;
+  }
+
+  .seg-btn:nth-last-child(-n+3) {
+    border-bottom: none;
+  }
+
+  /* 目录浮层、弹窗与抽屉在手机端适配为全宽 / 底部抽屉 */
+  .catalog-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: 12px;
+    width: auto;
+    max-height: 70dvh;
+  }
+
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-panel,
+  .modal-panel.narrow {
+    max-width: 100%;
+    max-height: 90dvh;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+
+  .modal-head,
+  .modal-body,
+  .modal-foot,
+  .drawer-head,
+  .drawer-body,
+  .drawer-foot,
+  .board-privacy-bar {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .drawer-panel {
+    width: 100vw;
+    border-left: none;
+  }
+
+  .toast-host {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    align-items: center;
+  }
 }

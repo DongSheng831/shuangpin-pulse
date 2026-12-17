@@ -41,6 +41,7 @@ import {
   playCompletionChime,
   playKeySound,
   SOUND_MODE_ORDER,
+  unlockAudioContext,
   type SoundMode
 } from './core/audio/keySound';
 import { teacherAudio } from './core/audio/speechEngine';
@@ -173,6 +174,10 @@ export default function App() {
   );
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalogAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [mobileKeyboardVisible, setMobileKeyboardVisible] = useState(false);
+  const [softKeyboardOpen, setSoftKeyboardOpen] = useState(false);
+  const [viewportResizeNonce, setViewportResizeNonce] = useState(0);
+  const imeWarningTimerRef = useRef<number | null>(null);
   const [customArticle, setCustomArticle] = useState<ArticleItem | null>(null);
   const [coachBanner, setCoachBanner] = useState<TrainingResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -1081,6 +1086,65 @@ export default function App() {
     return () => window.removeEventListener('mousedown', onMouseDown);
   }, [catalogOpen]);
 
+  const recordClinicalIkiSample = useCallback(() => {
+    if (practiceMode === 'clinical' && clinicalPhase !== 'finished') {
+      const nowTs = performance.now();
+      if (telemetryRef.current.lastKeyTs !== null) {
+        telemetryRef.current.intervals.push(nowTs - telemetryRef.current.lastKeyTs);
+      }
+      telemetryRef.current.lastKeyTs = nowTs;
+    }
+  }, [clinicalPhase, practiceMode]);
+
+  const handleMobileKey = useCallback(
+    (key: string) => {
+      recordClinicalIkiSample();
+      handleLetterKey(key);
+    },
+    [handleLetterKey, recordClinicalIkiSample]
+  );
+
+  const handleMobileBackspace = useCallback(() => {
+    if (inputBuffer.length > 0) {
+      recordClinicalIkiSample();
+      setInputBuffer((buf) => buf.slice(0, -1));
+    }
+  }, [inputBuffer.length, recordClinicalIkiSample]);
+
+  const handleMobileImeWarning = useCallback((msg: string) => {
+    setImeWarning(msg);
+    if (imeWarningTimerRef.current) {
+      window.clearTimeout(imeWarningTimerRef.current);
+    }
+    imeWarningTimerRef.current = window.setTimeout(() => {
+      setImeWarning((prev) => (prev === msg ? '' : prev));
+    }, 3600);
+  }, []);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const vh = vv ? vv.height : window.innerHeight;
+      const kbInset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      document.documentElement.style.setProperty('--app-vh', `${Math.round(vh)}px`);
+      document.documentElement.style.setProperty('--kb-inset', `${Math.round(kbInset)}px`);
+      setSoftKeyboardOpen(kbInset > 120);
+      setViewportResizeNonce((n) => n + 1);
+    };
+
+    syncViewport();
+    if (!vv) {
+      window.addEventListener('resize', syncViewport);
+      return () => window.removeEventListener('resize', syncViewport);
+    }
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (anyModalOpen) {
@@ -1100,8 +1164,10 @@ export default function App() {
         return;
       }
 
-      const tag = document.activeElement?.tagName || '';
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName || '';
+      const isTypingSink = activeEl?.dataset?.typingSink === 'true';
+      if (!isTypingSink && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
         return;
       }
 
@@ -1140,6 +1206,10 @@ export default function App() {
         }
       }
 
+      if (isTypingSink) {
+        return;
+      }
+
       if (e.ctrlKey || e.metaKey) return;
 
       if (e.isComposing || e.key === 'Process' || e.keyCode === 229) {
@@ -1151,17 +1221,8 @@ export default function App() {
       const isValidTypingKey =
         keyPattern.test(e.key) || (e.key === 'Backspace' && inputBuffer.length > 0);
 
-      if (
-        practiceMode === 'clinical' &&
-        clinicalPhase !== 'finished' &&
-        !e.repeat &&
-        isValidTypingKey
-      ) {
-        const nowTs = performance.now();
-        if (telemetryRef.current.lastKeyTs !== null) {
-          telemetryRef.current.intervals.push(nowTs - telemetryRef.current.lastKeyTs);
-        }
-        telemetryRef.current.lastKeyTs = nowTs;
+      if (!e.repeat && isValidTypingKey) {
+        recordClinicalIkiSample();
       }
 
       if (e.key === 'Backspace') {
@@ -1182,7 +1243,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     anyModalOpen,
-    clinicalPhase,
     currentCategory,
     cycleHintMode,
     cycleSoundMode,
@@ -1191,6 +1251,7 @@ export default function App() {
     inputBuffer.length,
     loadCategory,
     practiceMode,
+    recordClinicalIkiSample,
     replayVoice,
     resetTypingState,
     scheme.usesSemicolon,
@@ -1268,7 +1329,11 @@ export default function App() {
   }, [authState.user, leaderboardProfile]);
 
   return (
-    <div className={`magazine-shell ${zenActive ? 'zen-active' : ''}`}>
+    <div
+      className={`magazine-shell ${zenActive ? 'zen-active' : ''} ${
+        softKeyboardOpen ? 'soft-kb-open' : ''
+      }`}
+    >
       <Masthead
         schemeId={prefs.schemeId}
         onChangeScheme={handleSelectScheme}
@@ -1458,19 +1523,33 @@ export default function App() {
         imeWarning={imeWarning}
         schemeName={scheme.name}
         isClinicalMode={practiceMode === 'clinical'}
+        usesSemicolon={scheme.usesSemicolon}
+        anyModalOpen={anyModalOpen}
+        onMobileKey={handleMobileKey}
+        onMobileBackspace={handleMobileBackspace}
+        onMobileImeWarning={handleMobileImeWarning}
+        onStageTapUnlockAudio={unlockAudioContext}
+        viewportResizeNonce={viewportResizeNonce}
       />
 
-      <LeadKeyboard
-        scheme={scheme}
-        pressedKeys={pressedKeys}
-        guideKeys={guideKeys}
-        keyStats={archive.keyStatsByScheme[scheme.id] || {}}
-        onKeyClick={handleLetterKey}
-      />
+      <div
+        className={`keyboard-collapse-wrap ${
+          mobileKeyboardVisible ? 'mobile-expanded' : ''
+        }`}
+      >
+        <LeadKeyboard
+          scheme={scheme}
+          pressedKeys={pressedKeys}
+          guideKeys={guideKeys}
+          keyStats={archive.keyStatsByScheme[scheme.id] || {}}
+          onKeyClick={handleLetterKey}
+        />
+      </div>
 
       <SegmentedDock
         hintMode={prefs.hintMode}
         soundMode={prefs.soundMode}
+        showMobileKeyboard={mobileKeyboardVisible}
         onCycleHint={cycleHintMode}
         onReplayVoice={replayVoice}
         onCycleSound={cycleSoundMode}
@@ -1484,6 +1563,7 @@ export default function App() {
           }
         }}
         onRestart={() => resetTypingState()}
+        onToggleMobileKeyboard={() => setMobileKeyboardVisible((v) => !v)}
       />
 
       <OnboardingModal

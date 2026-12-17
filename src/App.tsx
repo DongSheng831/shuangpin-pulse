@@ -7,6 +7,7 @@ import {
   ClinicalResultModal,
   type ClinicalSubmitState
 } from './components/ClinicalResultModal';
+import { DonateModal } from './components/DonateModal';
 import { LeadKeyboard } from './components/LeadKeyboard';
 import { Masthead } from './components/Masthead';
 import { MemoryModal } from './components/MemoryModal';
@@ -231,6 +232,7 @@ export default function App() {
   const [aiUnavailableNotice, setAiUnavailableNotice] = useState<string | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(false);
 
   const anyModalOpen =
     showOnboarding ||
@@ -244,7 +246,8 @@ export default function App() {
     mistakeOpen ||
     aiSettingsOpen ||
     syncOpen ||
-    posterOpen;
+    posterOpen ||
+    donateOpen;
 
   const [sessionMetrics, setSessionMetrics] = useState<{
     correct: number;
@@ -1160,6 +1163,7 @@ export default function App() {
           setAiSettingsOpen(false);
           setSyncOpen(false);
           setPosterOpen(false);
+          setDonateOpen(false);
         }
         return;
       }
@@ -1357,6 +1361,7 @@ export default function App() {
         onOpenMistake={() => setMistakeOpen(true)}
         onOpenWeeklyBoard={() => setWeeklyBoardOpen(true)}
         onOpenSync={() => setSyncOpen(true)}
+        onOpenDonate={() => setDonateOpen(true)}
       />
 
       <div className="sub-header">
@@ -1565,6 +1570,20 @@ export default function App() {
         onRestart={() => resetTypingState()}
         onToggleMobileKeyboard={() => setMobileKeyboardVisible((v) => !v)}
       />
+
+      <footer className="editorial-colophon">
+        <span>双拼诊所 · Shuangpin Pulse</span>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          className="colophon-donate-link"
+          onClick={() => setDonateOpen(true)}
+        >
+          赞赏支持
+        </button>
+      </footer>
+
+      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
 
       <OnboardingModal
         open={showOnboarding}

@@ -25,6 +25,7 @@ interface MastheadProps {
   onOpenMistake: () => void;
   onOpenWeeklyBoard: () => void;
   onOpenSync: () => void;
+  onOpenDonate: () => void;
 }
 
 type OpenMenu = 'scheme' | 'camp' | 'clinic' | 'mobile' | null;
@@ -49,7 +50,8 @@ export const Masthead: React.FC<MastheadProps> = ({
   onOpenProfile,
   onOpenMistake,
   onOpenWeeklyBoard,
-  onOpenSync
+  onOpenSync,
+  onOpenDonate
 }) => {
   const schemes = listSchemes();
   const currentScheme = getScheme(schemeId);
@@ -318,6 +320,18 @@ export const Masthead: React.FC<MastheadProps> = ({
               >
                 <span>发音课堂</span>
               </button>
+              <div className="masthead-menu-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenDonate();
+                }}
+              >
+                <span>赞赏支持</span>
+              </button>
             </div>
           )}
         </div>
@@ -388,6 +402,18 @@ export const Masthead: React.FC<MastheadProps> = ({
                 }}
               >
                 <span>发音课堂</span>
+              </button>
+              <div className="masthead-menu-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenDonate();
+                }}
+              >
+                <span>赞赏支持</span>
               </button>
             </div>
           )}

@@ -488,6 +488,7 @@ svg.ico {
 }
 
 .typing-stage {
+  position: relative;
   width: 100%;
   padding: 20px 6px;
   display: flex;
@@ -2616,19 +2617,24 @@ svg.ico {
    12. 移动端原生键盘适配 & 窄屏极简响应式排版 (< 768px)
    ========================================================================== */
 .mobile-typing-sink {
-  position: fixed;
-  top: 0;
-  left: 0;
+  position: absolute;
+  top: 8px;
+  left: 8px;
   width: 2px;
-  height: 2px;
-  padding: 0;
-  border: 0;
-  opacity: 0;
+  height: 24px;
+  opacity: 0.01;
   font-size: 16px; /* 防止 iOS Safari 聚焦时自动放大页面 */
-  caret-color: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
   background: transparent;
-  pointer-events: none;
-  z-index: -1;
+  color: transparent;
+  caret-color: transparent;
+  outline: none;
+}
+
+.mobile-kbd-trigger {
+  display: none;
 }
 
 .mobile-only-dropdown,
@@ -2806,6 +2812,22 @@ svg.ico {
   .ime-hint {
     font-size: 11px;
     line-height: 1.4;
+  }
+
+  .mobile-kbd-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    user-select: none;
   }
 
   /* 手机端默认折叠 26 键图，避免与系统软键盘上下夹击 */

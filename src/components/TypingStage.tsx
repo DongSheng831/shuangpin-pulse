@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   hasNonAsciiOrImeMarker,
   isMobileOrTouchInputEnv,
@@ -67,6 +67,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const hiddenInputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
   const handledBeforeInputRef = useRef(false);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const [isSinkFocused, setIsSinkFocused] = useState(false);
 
   const resetSinkSentinel = useCallback(() => {
     const el = hiddenInputRef.current;
@@ -80,6 +82,24 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       }
     } catch {
       // Ignore selection errors on unsupported browsers
+    }
+  }, []);
+
+  const focusSinkSynchronously = useCallback(() => {
+    const el = hiddenInputRef.current;
+    if (!el) return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+    if (el.value !== MOBILE_INPUT_SENTINEL) {
+      el.value = MOBILE_INPUT_SENTINEL;
+    }
+    try {
+      el.setSelectionRange(1, 1);
+    } catch {
+      // Ignore selection errors
     }
   }, []);
 
@@ -147,22 +167,35 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     usesSemicolon
   ]);
 
-  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    onStageTapUnlockAudio();
-    if (anyModalOpen) return;
+  const handleStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (touch) {
+      touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+    }
+  };
 
-    const shouldFocusMobileSink =
-      e.pointerType === 'touch' || isMobileOrTouchInputEnv();
-    if (shouldFocusMobileSink && hiddenInputRef.current) {
-      const el = hiddenInputRef.current;
-      el.value = MOBILE_INPUT_SENTINEL;
-      try {
-        el.focus({ preventScroll: true });
-        el.setSelectionRange(1, 1);
-      } catch {
-        el.focus();
+  const handleStageTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (anyModalOpen) return;
+    const start = touchStartPosRef.current;
+    touchStartPosRef.current = null;
+    const touch = e.changedTouches[0];
+    if (start && touch) {
+      const dx = Math.abs(touch.clientX - start.x);
+      const dy = Math.abs(touch.clientY - start.y);
+      if (dx > 10 || dy > 10) {
+        return;
       }
     }
+    // Synchronously focus native input as the very first action in user gesture
+    focusSinkSynchronously();
+    onStageTapUnlockAudio();
+  };
+
+  const handleStageClick = () => {
+    if (!anyModalOpen && isMobileOrTouchInputEnv()) {
+      focusSinkSynchronously();
+    }
+    onStageTapUnlockAudio();
   };
 
   const handleHiddenInput = (e: React.FormEvent<HTMLInputElement>) => {
@@ -230,25 +263,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
   return (
     <main className="stage-wrapper">
-      <input
-        ref={hiddenInputRef}
-        type="text"
-        inputMode="text"
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        enterKeyHint="done"
-        data-typing-sink="true"
-        className="mobile-typing-sink"
-        aria-label="双拼隐藏输入框"
-        defaultValue={MOBILE_INPUT_SENTINEL}
-        onInput={handleHiddenInput}
-        onCompositionStart={handleCompositionStart}
-        onCompositionUpdate={handleCompositionUpdate}
-        onCompositionEnd={handleCompositionEnd}
-      />
-
       <div className={`diag-bar ${diagFeedback ? 'visible' : ''}`}>
         {diagFeedback && (
           <>
@@ -261,10 +275,37 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
       <div
         className={`typing-stage ${isClinicalMode ? 'clinical-stage' : ''}`}
-        tabIndex={0}
-        aria-label="双拼练习区，请切换至英文输入法直接敲击键盘"
-        onPointerDown={handleStagePointerDown}
+        aria-label="双拼练习区，点击可直接开始输入"
+        onTouchStart={handleStageTouchStart}
+        onTouchEnd={handleStageTouchEnd}
+        onClick={handleStageClick}
       >
+        <input
+          id="mobile-typing-input"
+          ref={hiddenInputRef}
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="done"
+          data-typing-sink="true"
+          className="mobile-typing-sink"
+          aria-label="双拼隐藏输入框"
+          defaultValue={MOBILE_INPUT_SENTINEL}
+          onFocus={() => {
+            setIsSinkFocused(true);
+            resetSinkSentinel();
+            onStageTapUnlockAudio();
+          }}
+          onBlur={() => setIsSinkFocused(false)}
+          onInput={handleHiddenInput}
+          onCompositionStart={handleCompositionStart}
+          onCompositionUpdate={handleCompositionUpdate}
+          onCompositionEnd={handleCompositionEnd}
+        />
+
         {tokens.map((t, idx) => {
           if (!t.isHan) {
             return (
@@ -333,6 +374,16 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           );
         })}
       </div>
+
+      {!isSinkFocused && !isSessionFinished && (
+        <label
+          htmlFor="mobile-typing-input"
+          className="mobile-kbd-trigger"
+          onClick={onStageTapUnlockAudio}
+        >
+          点击唤起手机键盘（英文 26 键直接输入）
+        </label>
+      )}
 
       <div className={`ime-hint ${imeWarning ? '' : 'subtle'}`}>
         {imeWarning ||

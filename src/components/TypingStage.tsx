@@ -63,11 +63,12 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   onStageTapUnlockAudio,
   viewportResizeNonce = 0
 }) => {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLSpanElement | null>(null);
   const hiddenInputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
   const handledBeforeInputRef = useRef(false);
-  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastInputValueRef = useRef(MOBILE_INPUT_SENTINEL);
   const [isSinkFocused, setIsSinkFocused] = useState(false);
 
   const resetSinkSentinel = useCallback(() => {
@@ -76,6 +77,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     if (el.value !== MOBILE_INPUT_SENTINEL) {
       el.value = MOBILE_INPUT_SENTINEL;
     }
+    lastInputValueRef.current = MOBILE_INPUT_SENTINEL;
     try {
       if (document.activeElement === el) {
         el.setSelectionRange(1, 1);
@@ -88,14 +90,17 @@ export const TypingStage: React.FC<TypingStageProps> = ({
   const focusSinkSynchronously = useCallback(() => {
     const el = hiddenInputRef.current;
     if (!el) return;
-    try {
-      el.focus({ preventScroll: true });
-    } catch {
-      el.focus();
+    if (document.activeElement !== el) {
+      try {
+        el.focus({ preventScroll: true });
+      } catch {
+        el.focus();
+      }
     }
     if (el.value !== MOBILE_INPUT_SENTINEL) {
       el.value = MOBILE_INPUT_SENTINEL;
     }
+    lastInputValueRef.current = MOBILE_INPUT_SENTINEL;
     try {
       el.setSelectionRange(1, 1);
     } catch {
@@ -107,14 +112,41 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     resetSinkSentinel();
   }, [resetSinkSentinel]);
 
+  // Keep active character centered inside scrollable stage without touching input focus
   useEffect(() => {
-    if (activeRef.current && typeof activeRef.current.scrollIntoView === 'function') {
-      activeRef.current.scrollIntoView({
+    const activeEl = activeRef.current;
+    const stageEl = stageRef.current;
+    if (!activeEl) return;
+
+    if (stageEl && stageEl.scrollHeight > stageEl.clientHeight + 4) {
+      const targetTop =
+        activeEl.offsetTop - stageEl.clientHeight / 2 + activeEl.offsetHeight / 2;
+      stageEl.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: 'smooth'
+      });
+      return;
+    }
+
+    if (typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({
         behavior: 'smooth',
-        block: isClinicalMode || viewportResizeNonce > 0 ? 'center' : 'nearest'
+        block: isClinicalMode ? 'center' : 'nearest'
       });
     }
-  }, [cursorIdx, isClinicalMode, viewportResizeNonce]);
+  }, [cursorIdx, isClinicalMode]);
+
+  // On visualViewport resize, only adjust internal scroll container (never outer scroll/focus)
+  useEffect(() => {
+    if (viewportResizeNonce <= 0) return;
+    const activeEl = activeRef.current;
+    const stageEl = stageRef.current;
+    if (activeEl && stageEl && stageEl.scrollHeight > stageEl.clientHeight + 4) {
+      const targetTop =
+        activeEl.offsetTop - stageEl.clientHeight / 2 + activeEl.offsetHeight / 2;
+      stageEl.scrollTop = Math.max(0, targetTop);
+    }
+  }, [viewportResizeNonce]);
 
   useEffect(() => {
     const el = hiddenInputRef.current;
@@ -167,30 +199,6 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     usesSemicolon
   ]);
 
-  const handleStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (touch) {
-      touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
-    }
-  };
-
-  const handleStageTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (anyModalOpen) return;
-    const start = touchStartPosRef.current;
-    touchStartPosRef.current = null;
-    const touch = e.changedTouches[0];
-    if (start && touch) {
-      const dx = Math.abs(touch.clientX - start.x);
-      const dy = Math.abs(touch.clientY - start.y);
-      if (dx > 10 || dy > 10) {
-        return;
-      }
-    }
-    // Synchronously focus native input as the very first action in user gesture
-    focusSinkSynchronously();
-    onStageTapUnlockAudio();
-  };
-
   const handleStageClick = () => {
     if (!anyModalOpen && isMobileOrTouchInputEnv()) {
       focusSinkSynchronously();
@@ -218,7 +226,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       return;
     }
 
-    const parsed = parseMobileInputValue(el.value, usesSemicolon);
+    const raw = el.value;
+    const prev = lastInputValueRef.current;
+    const parsed =
+      raw.length < prev.length && raw.length === 0
+        ? ({ kind: 'backspace' } as const)
+        : parseMobileInputValue(raw, usesSemicolon);
+
     resetSinkSentinel();
 
     if (parsed.kind === 'backspace') {
@@ -263,6 +277,35 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
   return (
     <main className="stage-wrapper">
+      {/* 固定挂载在稳定节点，不随视口/键盘状态重挂载，无 <form> 包裹 */}
+      <input
+        id="mobile-typing-input"
+        ref={hiddenInputRef}
+        type="password"
+        name="sp-key-capture"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="done"
+        data-1p-ignore="true"
+        data-lpignore="true"
+        data-typing-sink="true"
+        className="mobile-typing-sink"
+        aria-label="双拼隐藏输入框"
+        defaultValue={MOBILE_INPUT_SENTINEL}
+        onFocus={() => {
+          setIsSinkFocused(true);
+          resetSinkSentinel();
+          onStageTapUnlockAudio();
+        }}
+        onBlur={() => setIsSinkFocused(false)}
+        onInput={handleHiddenInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionUpdate={handleCompositionUpdate}
+        onCompositionEnd={handleCompositionEnd}
+      />
+
       <div className={`diag-bar ${diagFeedback ? 'visible' : ''}`}>
         {diagFeedback && (
           <>
@@ -274,38 +317,11 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       </div>
 
       <div
+        ref={stageRef}
         className={`typing-stage ${isClinicalMode ? 'clinical-stage' : ''}`}
         aria-label="双拼练习区，点击可直接开始输入"
-        onTouchStart={handleStageTouchStart}
-        onTouchEnd={handleStageTouchEnd}
         onClick={handleStageClick}
       >
-        <input
-          id="mobile-typing-input"
-          ref={hiddenInputRef}
-          type="text"
-          inputMode="text"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          enterKeyHint="done"
-          data-typing-sink="true"
-          className="mobile-typing-sink"
-          aria-label="双拼隐藏输入框"
-          defaultValue={MOBILE_INPUT_SENTINEL}
-          onFocus={() => {
-            setIsSinkFocused(true);
-            resetSinkSentinel();
-            onStageTapUnlockAudio();
-          }}
-          onBlur={() => setIsSinkFocused(false)}
-          onInput={handleHiddenInput}
-          onCompositionStart={handleCompositionStart}
-          onCompositionUpdate={handleCompositionUpdate}
-          onCompositionEnd={handleCompositionEnd}
-        />
-
         {tokens.map((t, idx) => {
           if (!t.isHan) {
             return (

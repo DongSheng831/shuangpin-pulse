@@ -2617,9 +2617,9 @@ svg.ico {
    12. 移动端原生键盘适配 & 窄屏极简响应式排版 (< 768px)
    ========================================================================== */
 .mobile-typing-sink {
-  position: absolute;
-  top: 8px;
-  left: 8px;
+  position: fixed;
+  top: 0;
+  left: 0;
   width: 2px;
   height: 24px;
   opacity: 0.01;

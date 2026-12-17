@@ -41,6 +41,8 @@ import {
   normalizeSoundMode,
   playCompletionChime,
   playKeySound,
+  playKeyUpSound,
+  preloadSoundPack,
   SOUND_MODE_ORDER,
   unlockAudioContext,
   type SoundMode
@@ -625,7 +627,7 @@ export default function App() {
 
       const nextBuffer = inputBuffer + key;
       if (nextBuffer.length === 1) {
-        playKeySound(prefs.soundMode, 'initial');
+        playKeySound(prefs.soundMode, 'initial', key);
         setInputBuffer(nextBuffer);
         return;
       }
@@ -636,7 +638,7 @@ export default function App() {
       const now = Date.now();
 
       if (matched) {
-        playKeySound(prefs.soundMode, 'final');
+        playKeySound(prefs.soundMode, 'final', key);
         teacherAudio.stop();
 
         const wasWrongBefore = wrongIndices.has(cursorIdx);
@@ -766,7 +768,7 @@ export default function App() {
           setReportOpen(true);
         }
       } else {
-        playKeySound(prefs.soundMode, 'error');
+        playKeySound(prefs.soundMode, 'error', key);
         setWrongIndices((prev) => new Set(prev).add(cursorIdx));
 
         const diag = diagnoseError(target, typedCode, scheme);
@@ -902,10 +904,13 @@ export default function App() {
   }, []);
 
   const cycleSoundMode = useCallback(() => {
+    unlockAudioContext();
     setPrefs((p) => {
       const idx = SOUND_MODE_ORDER.indexOf(p.soundMode);
       const next = SOUND_MODE_ORDER[(idx + 1) % SOUND_MODE_ORDER.length];
-      if (next !== 'mute') playKeySound(next, 'final');
+      if (next !== 'mute') {
+        void preloadSoundPack(next).then(() => playKeySound(next, 'final', 'j'));
+      }
       return { ...p, soundMode: next };
     });
   }, []);
@@ -1110,9 +1115,10 @@ export default function App() {
   const handleMobileBackspace = useCallback(() => {
     if (inputBuffer.length > 0) {
       recordClinicalIkiSample();
+      playKeySound(prefs.soundMode, 'final', 'Backspace');
       setInputBuffer((buf) => buf.slice(0, -1));
     }
-  }, [inputBuffer.length, recordClinicalIkiSample]);
+  }, [inputBuffer.length, prefs.soundMode, recordClinicalIkiSample]);
 
   const handleMobileImeWarning = useCallback((msg: string) => {
     setImeWarning(msg);
@@ -1147,6 +1153,10 @@ export default function App() {
       vv.removeEventListener('scroll', syncViewport);
     };
   }, []);
+
+  useEffect(() => {
+    void preloadSoundPack(prefs.soundMode);
+  }, [prefs.soundMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1232,9 +1242,14 @@ export default function App() {
       if (e.key === 'Backspace') {
         if (inputBuffer.length > 0) {
           e.preventDefault();
+          playKeySound(prefs.soundMode, 'final', 'Backspace');
           setInputBuffer((buf) => buf.slice(0, -1));
         }
         return;
+      }
+
+      if (e.key === ' ' || e.key === 'Enter') {
+        playKeySound(prefs.soundMode, 'final', e.key);
       }
 
       if (keyPattern.test(e.key)) {
@@ -1243,8 +1258,25 @@ export default function App() {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (anyModalOpen || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const keyPattern = scheme.usesSemicolon ? /^[a-zA-Z;]$/ : /^[a-zA-Z]$/;
+      if (
+        keyPattern.test(e.key) ||
+        e.key === 'Backspace' ||
+        e.key === ' ' ||
+        e.key === 'Enter'
+      ) {
+        playKeyUpSound(prefs.soundMode, e.key);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [
     anyModalOpen,
     currentCategory,
@@ -1255,6 +1287,7 @@ export default function App() {
     inputBuffer.length,
     loadCategory,
     practiceMode,
+    prefs.soundMode,
     recordClinicalIkiSample,
     replayVoice,
     resetTypingState,

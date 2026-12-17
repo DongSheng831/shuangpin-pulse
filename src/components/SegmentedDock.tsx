@@ -66,7 +66,7 @@ export const SegmentedDock: React.FC<SegmentedDockProps> = ({
           type="button"
           className={`seg-btn ${soundMode !== 'mute' ? 'active' : ''}`}
           onClick={onCycleSound}
-          title="切换键盘敲击音效（麻将音 / 段落音 / 青轴 / 打字机 / 静音）"
+          title="切换真实机械键盘轴体（麻将音 / 青轴 / 茶轴 / 静音）"
         >
           <svg className="ico" viewBox="0 0 24 24">
             <path d="M9 18V5l12-2v13" />

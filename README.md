@@ -52,3 +52,9 @@ npm run build     # 生产构建（含 PWA Service Worker）
 | `TTS_VOICE` | 服务端 (可选) | 默认 `zh-CN-XiaoxiaoNeural` |
 
 > 若暂不配置任何环境变量，项目仍可在 Vercel 上作为**纯本地模式 + BYOK / 复制 Prompt + 浏览器中文女声**完整运行。
+
+---
+
+## 开源致谢
+
+- 真实机械键盘实录音频采样切片改编自 [Mechvibes](https://github.com/hainguyents13/mechvibes)（CC BY 4.0，Keyboard sounds from Mechvibes）。

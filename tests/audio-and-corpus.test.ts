@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getKeyStereoPan,
   isValidSoundMode,
   normalizeSoundMode,
   playCompletionChime,
   playKeySound,
+  playKeyUpSound,
   SOUND_MODE_LABEL,
   SOUND_MODE_ORDER
 } from '../src/core/audio/keySound';
+import { SOUND_SPRITES, type ActiveSoundMode } from '../src/core/audio/soundSprites';
 import {
   CAMP_META,
   getArticleTopicLabel,
@@ -23,29 +26,52 @@ import { parseTextToTokens } from '../src/core/pinyin/encoder';
 import { getScheme } from '../src/core/schemes/registry';
 
 describe('Keyboard Sound Engine & Corpus Diversity', () => {
-  it('supports 5 sound modes (with clicky blue replacing silent) and migrates legacy silent', () => {
+  it('supports 4 real-switch sound modes, stereo panning, and valid local MP3 sprites', () => {
     expect(SOUND_MODE_ORDER).toEqual([
       'mahjong',
-      'tactile',
       'clicky',
-      'typewriter',
+      'tactile',
       'mute'
     ]);
+    expect(SOUND_MODE_LABEL.mahjong).toBe('麻将音');
     expect(SOUND_MODE_LABEL.clicky).toBe('青轴');
+    expect(SOUND_MODE_LABEL.tactile).toBe('茶轴');
     expect(normalizeSoundMode('silent')).toBe('clicky');
-    expect(normalizeSoundMode('clicky')).toBe('clicky');
+    expect(normalizeSoundMode('typewriter')).toBe('clicky');
+    expect(normalizeSoundMode('tactile')).toBe('tactile');
     expect(normalizeSoundMode('unknown')).toBe('mahjong');
+
+    expect(getKeyStereoPan('q')).toBeLessThan(0);
+    expect(getKeyStereoPan('p')).toBeGreaterThan(0);
+    expect(getKeyStereoPan('Space')).toBe(0);
+    expect(getKeyStereoPan('q')).toBeGreaterThanOrEqual(-0.25);
+    expect(getKeyStereoPan('p')).toBeLessThanOrEqual(0.25);
 
     for (const mode of SOUND_MODE_ORDER) {
       expect(isValidSoundMode(mode)).toBe(true);
       expect(SOUND_MODE_LABEL[mode]).toBeTruthy();
-      expect(() => playKeySound(mode, 'initial')).not.toThrow();
-      expect(() => playKeySound(mode, 'final')).not.toThrow();
-      expect(() => playKeySound(mode, 'error')).not.toThrow();
+      expect(() => playKeySound(mode, 'initial', 'q')).not.toThrow();
+      expect(() => playKeySound(mode, 'final', 'Space')).not.toThrow();
+      expect(() => playKeySound(mode, 'error', 'p')).not.toThrow();
+      expect(() => playKeyUpSound(mode, 'q')).not.toThrow();
       expect(() => playCompletionChime(mode)).not.toThrow();
     }
     expect(isValidSoundMode('silent')).toBe(false);
+    expect(isValidSoundMode('typewriter')).toBe(false);
     expect(isValidSoundMode(null)).toBe(false);
+
+    const activeModes: ActiveSoundMode[] = ['mahjong', 'clicky', 'tactile'];
+    for (const m of activeModes) {
+      const sprite = SOUND_SPRITES[m];
+      expect(sprite.url).toBe(`/sounds/${m}.mp3`);
+      expect(sprite.alpha.length).toBeGreaterThanOrEqual(8);
+      for (const slice of [...sprite.alpha, sprite.space, sprite.enter, sprite.backspace]) {
+        expect(slice.down[0]).toBeGreaterThanOrEqual(0);
+        expect(slice.down[1]).toBeGreaterThan(0.02);
+        expect(slice.up[0]).toBeGreaterThan(slice.down[0]);
+        expect(slice.up[1]).toBeGreaterThan(0.02);
+      }
+    }
   });
 
   it('provides at least 36 unique articles across 6 topics and 5+ topics per specialized camp', () => {

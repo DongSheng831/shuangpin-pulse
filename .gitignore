@@ -17,3 +17,8 @@ dist/
 .DS_Store
 Thumbs.db
 npm-debug.log*
+
+# Marketing assets (local export only)
+marketing/xhs/
+
+marketing/bili/

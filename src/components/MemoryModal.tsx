@@ -2,21 +2,26 @@ import React, { useRef } from 'react';
 import { getTodayStr } from '../core/memory/db';
 import { getDueReviewChars, getMasteredChars } from '../core/memory/srs';
 import type { UserArchive } from '../core/memory/types';
+import { CloudBackupNudge } from './CloudBackupNudge';
 
 interface MemoryModalProps {
   open: boolean;
   archive: UserArchive;
+  isSignedIn: boolean;
   onClose: () => void;
   onExportBackup: () => void;
   onImportBackup: (jsonStr: string) => void;
+  onOpenSync: () => void;
 }
 
 export const MemoryModal: React.FC<MemoryModalProps> = ({
   open,
   archive,
+  isSignedIn,
   onClose,
   onExportBackup,
-  onImportBackup
+  onImportBackup,
+  onOpenSync
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -84,6 +89,12 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
         </div>
 
         <div className="modal-body">
+          <CloudBackupNudge
+            isSignedIn={isSignedIn}
+            archive={archive}
+            onOpenSync={onOpenSync}
+          />
+
           <div className="stat-row">
             <div className="stat-box">
               <div className="stat-label">累计训练天数</div>

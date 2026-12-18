@@ -28,6 +28,7 @@ interface SyncModalProps {
   onExportJson: () => void;
   onImportJson: (jsonStr: string) => void;
   onToast: (msg: string) => void;
+  claimBanner?: string | null;
 }
 
 const PREVIEW_MODE_NOTICE =
@@ -46,7 +47,8 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   onManualSync,
   onExportJson,
   onImportJson,
-  onToast
+  onToast,
+  claimBanner
 }) => {
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -189,7 +191,13 @@ export const SyncModal: React.FC<SyncModalProps> = ({
         <div className="modal-body">
           {authState.user ? (
             <>
-              {leaderboardProfileLoaded && !leaderboardProfile?.callsign && (
+              {claimBanner && (
+                <div className="clinical-status-box eligible" style={{ marginBottom: 4 }}>
+                  {claimBanner}
+                </div>
+              )}
+
+              {!claimBanner && leaderboardProfileLoaded && !leaderboardProfile?.callsign && (
                 <div
                   style={{
                     padding: '9px 12px',
@@ -399,6 +407,10 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   {PREVIEW_MODE_NOTICE}
                 </div>
               )}
+
+              <div className="sync-reassure-line">
+                仅需邮箱验证码 · 免设密码 · 榜单仅展示自定义代号，不公开邮箱
+              </div>
             </>
           )}
 

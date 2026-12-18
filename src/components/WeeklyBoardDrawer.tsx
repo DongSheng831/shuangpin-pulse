@@ -26,6 +26,7 @@ interface WeeklyBoardDrawerProps {
   onOpenSync: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
+  refreshNonce?: number;
 }
 
 function formatBoardTimestamp(iso: string): string {
@@ -50,7 +51,8 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
   onStartClinical,
   onOpenSync,
   onClose,
-  onToast
+  onToast,
+  refreshNonce = 0
 }) => {
   const schemes = listSchemes();
   const [selectedSchemeId, setSelectedSchemeId] = useState<SchemeId>(currentSchemeId);
@@ -91,7 +93,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
 
   useEffect(() => {
     void loadBoard();
-  }, [loadBoard]);
+  }, [loadBoard, refreshNonce]);
 
   if (!open) return null;
 

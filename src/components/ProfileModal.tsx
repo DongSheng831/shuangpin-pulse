@@ -9,27 +9,32 @@ import { groupCharsByPhoneticFamily } from '../core/diagnosis/phoneticFamilies';
 import { getCombinedDiagStats } from '../core/memory/db';
 import type { UserArchive } from '../core/memory/types';
 import type { ShuangpinScheme } from '../core/schemes/types';
+import { CloudBackupNudge } from './CloudBackupNudge';
 
 interface ProfileModalProps {
   open: boolean;
   archive: UserArchive;
   scheme: ShuangpinScheme;
+  isSignedIn: boolean;
   onClose: () => void;
   onJumpCamp: (cat: CampCategory) => void;
   onResetProfile: () => void;
   onGoAi: () => void;
   onExportImage: () => void;
+  onOpenSync: () => void;
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
   open,
   archive,
   scheme,
+  isSignedIn,
   onClose,
   onJumpCamp,
   onResetProfile,
   onGoAi,
-  onExportImage
+  onExportImage,
+  onOpenSync
 }) => {
   if (!open) return null;
 
@@ -108,6 +113,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         </div>
 
         <div className="modal-body">
+          <CloudBackupNudge
+            isSignedIn={isSignedIn}
+            archive={archive}
+            onOpenSync={onOpenSync}
+          />
+
           <div className="bipolar-card">
             <div className="bipolar-labels">
               <span style={{ color: 'var(--vermilion)' }}>

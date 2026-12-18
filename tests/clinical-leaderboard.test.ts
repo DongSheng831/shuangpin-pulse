@@ -1,12 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildClinicalPassage,
+  clearPendingGuestClaim,
   computeIkiTelemetry,
+  executePendingGuestClaim,
   formatIssueLabel,
   fromDbScheme,
   getCurrentShanghaiWeekKey,
+  isGuestClaimExpired,
+  loadPendingGuestClaim,
+  predictWeeklyRank,
+  resolveGuestResultActionState,
+  savePendingGuestClaim,
   toDbScheme,
-  validateCallsign
+  validateCallsign,
+  type PendingGuestClaim
 } from '../src/core/leaderboard/clinicalService';
 import { parseTextToTokens } from '../src/core/pinyin/encoder';
 import { getScheme } from '../src/core/schemes/registry';
@@ -88,5 +96,213 @@ describe('Clinical Stress Test & Weekly Steadiness Board', () => {
     expect(maskEmail('')).toBe('已脱敏账号');
     expect(maskEmail(null)).toBe('已脱敏账号');
     expect(maskEmail('invalid-email')).toBe('***');
+  });
+
+  it('predicts weekly rank accurately according to WPM desc then accuracy desc', () => {
+    expect(predictWeeklyRank([], 95, 96)).toBeNull();
+
+    const board = [
+      { wpm: 120, accuracy: 99.5 },
+      { wpm: 110, accuracy: 98.0 },
+      { wpm: 110, accuracy: 95.0 },
+      { wpm: 92, accuracy: 93.0 }
+    ];
+    expect(predictWeeklyRank(board, 125, 94)).toBe(1);
+    expect(predictWeeklyRank(board, 110, 96.5)).toBe(3);
+    expect(predictWeeklyRank(board, 110, 95.0)).toBe(3);
+    expect(predictWeeklyRank(board, 80, 92.0)).toBe(5);
+  });
+});
+
+describe('Guest 60s Claim Token & Expiration Flow', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function installMockSessionStorage() {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+      setItem: (k: string, v: string) => {
+        store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      }
+    };
+    vi.stubGlobal('sessionStorage', mockStorage);
+    return store;
+  }
+
+  const sampleClaim: PendingGuestClaim = {
+    claimToken: 'a'.repeat(48),
+    schemeId: 'zrm',
+    weekKey: '2026-W51',
+    wpm: 108,
+    accuracy: 96.4,
+    charCount: 108,
+    claimExpiresAt: '2026-12-19T06:00:00.000Z'
+  };
+
+  it('saves, loads, validates, and clears pending guest claim in sessionStorage', () => {
+    const store = installMockSessionStorage();
+    store.set('shuangpin_pulse_pending_clinical_v1', '{"legacy":true}');
+
+    expect(loadPendingGuestClaim()).toBeNull();
+    savePendingGuestClaim(sampleClaim);
+    expect(loadPendingGuestClaim()).toEqual(sampleClaim);
+
+    // Invalid JSON or missing required fields returns null
+    store.set('shuangpin_pulse_guest_claim_v1', '{bad json');
+    expect(loadPendingGuestClaim()).toBeNull();
+
+    store.set(
+      'shuangpin_pulse_guest_claim_v1',
+      JSON.stringify({ claimToken: '', schemeId: 'zrm' })
+    );
+    expect(loadPendingGuestClaim()).toBeNull();
+
+    savePendingGuestClaim(sampleClaim);
+    clearPendingGuestClaim();
+    expect(loadPendingGuestClaim()).toBeNull();
+    expect(store.has('shuangpin_pulse_pending_clinical_v1')).toBe(false);
+  });
+
+  it('evaluates 15-minute claim expiration accurately', () => {
+    const expiresAt = '2026-12-19T06:15:00.000Z';
+    const beforeExpiry = Date.parse('2026-12-19T06:14:59.000Z');
+    const exactExpiry = Date.parse('2026-12-19T06:15:00.000Z');
+    const afterExpiry = Date.parse('2026-12-19T06:15:01.000Z');
+
+    expect(isGuestClaimExpired(expiresAt, beforeExpiry)).toBe(false);
+    expect(isGuestClaimExpired(expiresAt, exactExpiry)).toBe(true);
+    expect(isGuestClaimExpired(expiresAt, afterExpiry)).toBe(true);
+    expect(isGuestClaimExpired('not-a-date', beforeExpiry)).toBe(true);
+  });
+
+  it('resolves guest result action states including offline/unverified fallback', () => {
+    const nowMs = Date.parse('2026-12-19T05:50:00.000Z');
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: true,
+        charCount: 100,
+        accuracy: 98,
+        guestVerifyState: { status: 'idle' },
+        nowMs
+      })
+    ).toBe('signed_in');
+
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: false,
+        charCount: 100,
+        accuracy: 89.99,
+        guestVerifyState: { status: 'idle' },
+        nowMs
+      })
+    ).toBe('below_threshold');
+
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: false,
+        charCount: 100,
+        accuracy: 95,
+        guestVerifyState: { status: 'verifying' },
+        nowMs
+      })
+    ).toBe('verifying');
+
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: false,
+        charCount: 100,
+        accuracy: 95,
+        guestVerifyState: { status: 'verified', claim: sampleClaim },
+        nowMs
+      })
+    ).toBe('claimable');
+
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: false,
+        charCount: 100,
+        accuracy: 95,
+        guestVerifyState: { status: 'unverified', reason: 'offline_or_start_failed' },
+        nowMs
+      })
+    ).toBe('unverified_fallback');
+
+    expect(
+      resolveGuestResultActionState({
+        isSignedIn: false,
+        charCount: 100,
+        accuracy: 95,
+        guestVerifyState: { status: 'verified', claim: sampleClaim },
+        nowMs: Date.parse('2026-12-19T06:01:00.000Z')
+      })
+    ).toBe('unverified_fallback');
+  });
+
+  it('prevents duplicate claims, clears expired tokens, and preserves token on transient error', async () => {
+    installMockSessionStorage();
+
+    // 1. Concurrent lock prevents duplicate RPC invocation
+    savePendingGuestClaim(sampleClaim);
+    const lockRef = { current: true };
+    const claimSpy = vi.fn();
+    const lockedRes = await executePendingGuestClaim({
+      lockRef,
+      isExpired: () => false,
+      claimRpc: claimSpy
+    });
+    expect(lockedRes.outcome).toBe('locked');
+    expect(claimSpy).not.toHaveBeenCalled();
+
+    // 2. Client-side expired token is cleared without calling RPC
+    lockRef.current = false;
+    const expiredRes = await executePendingGuestClaim({
+      lockRef,
+      isExpired: () => true,
+      claimRpc: claimSpy
+    });
+    expect(expiredRes.outcome).toBe('expired');
+    expect(claimSpy).not.toHaveBeenCalled();
+    expect(loadPendingGuestClaim()).toBeNull();
+
+    // 3. Transient network error keeps token and releases lock for retry
+    savePendingGuestClaim(sampleClaim);
+    const errRes = await executePendingGuestClaim({
+      lockRef,
+      isExpired: () => false,
+      claimRpc: async () => ({ ok: false, claimed: false, error: 'network_error' })
+    });
+    expect(errRes.outcome).toBe('error');
+    expect(lockRef.current).toBe(false);
+    expect(loadPendingGuestClaim()).toEqual(sampleClaim);
+
+    // 4. Server expired/already claimed clears token
+    const serverExpiredRes = await executePendingGuestClaim({
+      lockRef,
+      isExpired: () => false,
+      claimRpc: async () => ({
+        ok: true,
+        claimed: false,
+        reason: 'expired_or_already_claimed'
+      })
+    });
+    expect(serverExpiredRes.outcome).toBe('expired');
+    expect(lockRef.current).toBe(false);
+    expect(loadPendingGuestClaim()).toBeNull();
+
+    // 5. Successful claim clears token and releases lock
+    savePendingGuestClaim(sampleClaim);
+    const successRes = await executePendingGuestClaim({
+      lockRef,
+      isExpired: () => false,
+      claimRpc: async () => ({ ok: true, claimed: true, eligible: true })
+    });
+    expect(successRes.outcome).toBe('claimed');
+    expect(lockRef.current).toBe(false);
+    expect(loadPendingGuestClaim()).toBeNull();
   });
 });

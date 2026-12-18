@@ -21,14 +21,22 @@ import { SyncModal } from './components/SyncModal';
 import { TypingStage, type DiagFeedback, type HintMode } from './components/TypingStage';
 import { WeeklyBoardDrawer } from './components/WeeklyBoardDrawer';
 import {
+  BOARD_MIN_ACCURACY,
   buildClinicalPassage,
   computeIkiTelemetry,
+  executePendingGuestClaim,
   fetchLeaderboardProfile,
+  finishGuestClinicalSession,
   getCurrentShanghaiWeekKey,
+  savePendingGuestClaim,
   startClinicalSession,
+  startGuestClinicalSession,
   submitClinicalSession,
   type ClinicalRunSummary,
-  type LeaderboardProfile
+  type GuestStartResult,
+  type GuestVerifyState,
+  type LeaderboardProfile,
+  type PendingGuestClaim
 } from './core/leaderboard/clinicalService';
 import { generateTargetedTraining } from './core/ai/router';
 import {
@@ -159,8 +167,13 @@ export default function App() {
   const [clinicalSubmitState, setClinicalSubmitState] = useState<ClinicalSubmitState>({
     status: 'idle'
   });
+  const [guestVerifyState, setGuestVerifyState] = useState<GuestVerifyState>({
+    status: 'idle'
+  });
   const [clinicalResultOpen, setClinicalResultOpen] = useState(false);
   const [weeklyBoardOpen, setWeeklyBoardOpen] = useState(false);
+  const [boardRefreshNonce, setBoardRefreshNonce] = useState(0);
+  const [syncClaimBanner, setSyncClaimBanner] = useState<string | null>(null);
   const [leaderboardProfile, setLeaderboardProfile] = useState<LeaderboardProfile | null>(null);
   const [leaderboardProfileLoaded, setLeaderboardProfileLoaded] = useState(false);
   const recentHistoryRef = useRef<RecentArticleHistory>(loadRecentArticleHistory());
@@ -292,6 +305,14 @@ export default function App() {
   }> | null>(null);
   const clinicalServerStartedAtRef = useRef<number>(0);
   const clinicalFinishedRef = useRef<boolean>(false);
+  const pendingClinicalSubmittingRef = useRef<boolean>(false);
+  const guestSessionRef = useRef<{
+    sessionId: string;
+    claimToken: string;
+    weekKey?: string;
+  } | null>(null);
+  const guestStartPromiseRef = useRef<Promise<GuestStartResult> | null>(null);
+  const clinicalRunSeqRef = useRef<number>(0);
   const clinicalStatsRef = useRef<{
     correct: number;
     wrong: number;
@@ -356,9 +377,35 @@ export default function App() {
           setLeaderboardProfile(lbRes.profile);
         }
         setLeaderboardProfileLoaded(true);
+
+        const claimOutcome = await executePendingGuestClaim({
+          lockRef: pendingClinicalSubmittingRef
+        });
+        if (claimOutcome.outcome === 'claimed') {
+          setBoardRefreshNonce((n) => n + 1);
+          setClinicalSubmitState({ status: 'recorded', eligible: true });
+          setGuestVerifyState({ status: 'idle' });
+          if (!lbRes.profile?.callsign) {
+            setSyncClaimBanner(
+              '本轮 60s 压测成绩已正式认领！请先设置 2–16 字代号，保存后即刻展示于本周稳健榜。'
+            );
+            setSyncOpen(true);
+            showToast('本轮 60s 成绩已认领，请设置 2–16 字代号以上榜');
+          } else {
+            setSyncClaimBanner(null);
+            showToast('登录成功，本轮 60s 压测成绩已正式计入本周稳健榜');
+          }
+        } else if (claimOutcome.outcome === 'expired') {
+          showToast(
+            '上一轮认领凭证已过期（15 分钟内有效），再打一轮 60s 即可直接入榜'
+          );
+        } else if (claimOutcome.outcome === 'error') {
+          showToast(claimOutcome.result?.error || '认领本轮成绩失败，请稍后重试');
+        }
       } else {
         setLeaderboardProfile(null);
         setLeaderboardProfileLoaded(false);
+        setSyncClaimBanner(null);
       }
     };
 
@@ -393,10 +440,13 @@ export default function App() {
   }, []);
 
   const resetClinicalTracking = useCallback(() => {
+    clinicalRunSeqRef.current += 1;
     telemetryRef.current = { lastKeyTs: null, intervals: [], blurCount: 0 };
     clinicalStartPerfRef.current = 0;
     clinicalSessionIdRef.current = null;
     clinicalStartPromiseRef.current = null;
+    guestSessionRef.current = null;
+    guestStartPromiseRef.current = null;
     clinicalServerStartedAtRef.current = 0;
     clinicalFinishedRef.current = false;
     clinicalStatsRef.current = {
@@ -410,6 +460,7 @@ export default function App() {
     setClinicalRemainingSec(60);
     setClinicalResult(null);
     setClinicalSubmitState({ status: 'idle' });
+    setGuestVerifyState({ status: 'idle' });
     setClinicalResultOpen(false);
   }, []);
 
@@ -619,6 +670,25 @@ export default function App() {
             return res;
           });
           clinicalStartPromiseRef.current = p;
+        } else if (authState.configured) {
+          const runSeq = clinicalRunSeqRef.current;
+          const p = startGuestClinicalSession(scheme.id).then((res) => {
+            if (
+              clinicalRunSeqRef.current === runSeq &&
+              res.ok &&
+              res.sessionId &&
+              res.claimToken
+            ) {
+              guestSessionRef.current = {
+                sessionId: res.sessionId,
+                claimToken: res.claimToken,
+                weekKey: res.weekKey
+              };
+              clinicalServerStartedAtRef.current = Date.now();
+            }
+            return res;
+          });
+          guestStartPromiseRef.current = p;
         }
       }
       triggerZen(true);
@@ -878,6 +948,7 @@ export default function App() {
       }
     },
     [
+      authState.configured,
       authState.user,
       clinicalPhase,
       cursorIdx,
@@ -996,6 +1067,77 @@ export default function App() {
 
     if (!authState.user) {
       setClinicalSubmitState({ status: 'idle' });
+      if (stats.charCount <= 0 || accuracy < BOARD_MIN_ACCURACY) {
+        setGuestVerifyState({ status: 'idle' });
+        return;
+      }
+
+      const runSeq = clinicalRunSeqRef.current;
+      setGuestVerifyState({ status: 'verifying' });
+
+      let guestSession = guestSessionRef.current;
+      if (!guestSession && guestStartPromiseRef.current) {
+        const startRes = await guestStartPromiseRef.current;
+        if (clinicalRunSeqRef.current !== runSeq) return;
+        if (startRes.ok && startRes.sessionId && startRes.claimToken) {
+          guestSession = {
+            sessionId: startRes.sessionId,
+            claimToken: startRes.claimToken,
+            weekKey: startRes.weekKey
+          };
+          guestSessionRef.current = guestSession;
+        }
+      }
+
+      if (!guestSession) {
+        setGuestVerifyState({
+          status: 'unverified',
+          reason: 'offline_or_start_failed'
+        });
+        return;
+      }
+
+      if (clinicalServerStartedAtRef.current > 0) {
+        const serverElapsed = Date.now() - clinicalServerStartedAtRef.current;
+        if (serverElapsed < 58600) {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, 58600 - serverElapsed)
+          );
+          if (clinicalRunSeqRef.current !== runSeq) return;
+        }
+      }
+
+      const finishRes = await finishGuestClinicalSession({
+        sessionId: guestSession.sessionId,
+        claimToken: guestSession.claimToken,
+        wpm,
+        accuracy,
+        charCount: stats.charCount,
+        telemetry
+      });
+
+      if (clinicalRunSeqRef.current !== runSeq) return;
+      guestSessionRef.current = null;
+      guestStartPromiseRef.current = null;
+
+      if (finishRes.ok && finishRes.isVerified && finishRes.claimExpiresAt) {
+        const claim: PendingGuestClaim = {
+          claimToken: guestSession.claimToken,
+          schemeId: scheme.id,
+          weekKey: guestSession.weekKey || weekKey,
+          wpm,
+          accuracy,
+          charCount: stats.charCount,
+          claimExpiresAt: finishRes.claimExpiresAt
+        };
+        savePendingGuestClaim(claim);
+        setGuestVerifyState({ status: 'verified', claim });
+      } else {
+        setGuestVerifyState({
+          status: 'unverified',
+          reason: finishRes.reason || finishRes.error || 'unverified'
+        });
+      }
       return;
     }
 
@@ -1645,6 +1787,7 @@ export default function App() {
         open={profileOpen}
         archive={archive}
         scheme={scheme}
+        isSignedIn={Boolean(authState.user)}
         onClose={() => setProfileOpen(false)}
         onJumpCamp={(cat) => {
           setProfileOpen(false);
@@ -1671,14 +1814,23 @@ export default function App() {
           setProfileOpen(false);
           setPosterOpen(true);
         }}
+        onOpenSync={() => {
+          setProfileOpen(false);
+          setSyncOpen(true);
+        }}
       />
 
       <MemoryModal
         open={memoryOpen}
         archive={archive}
+        isSignedIn={Boolean(authState.user)}
         onClose={() => setMemoryOpen(false)}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
+        onOpenSync={() => {
+          setMemoryOpen(false);
+          setSyncOpen(true);
+        }}
       />
 
       <ClassroomModal
@@ -1748,14 +1900,22 @@ export default function App() {
         schemeId={prefs.schemeId}
         leaderboardProfile={leaderboardProfile}
         leaderboardProfileLoaded={leaderboardProfileLoaded}
-        onProfileSaved={(nextProfile) => setLeaderboardProfile(nextProfile)}
+        onProfileSaved={(nextProfile) => {
+          setLeaderboardProfile(nextProfile);
+          setSyncClaimBanner(null);
+          setBoardRefreshNonce((n) => n + 1);
+        }}
         syncing={syncing}
         lastSyncedAt={lastSyncedAt}
-        onClose={() => setSyncOpen(false)}
+        onClose={() => {
+          setSyncOpen(false);
+          setSyncClaimBanner(null);
+        }}
         onManualSync={() => void handleManualSync()}
         onExportJson={handleExportBackup}
         onImportJson={handleImportBackup}
         onToast={showToast}
+        claimBanner={syncClaimBanner}
       />
 
       <ReportCardModal
@@ -1773,10 +1933,19 @@ export default function App() {
         isSignedIn={Boolean(authState.user)}
         userId={authState.user?.id || null}
         submitState={clinicalSubmitState}
+        guestVerifyState={guestVerifyState}
         profile={leaderboardProfile}
         profileLoaded={leaderboardProfileLoaded}
-        onProfileSaved={(nextProfile) => setLeaderboardProfile(nextProfile)}
+        onProfileSaved={(nextProfile) => {
+          setLeaderboardProfile(nextProfile);
+          setBoardRefreshNonce((n) => n + 1);
+        }}
         onOpenSync={() => {
+          setClinicalResultOpen(false);
+          setSyncOpen(true);
+        }}
+        onClaimAndOpenSync={(claim) => {
+          savePendingGuestClaim(claim);
           setClinicalResultOpen(false);
           setSyncOpen(true);
         }}
@@ -1806,6 +1975,7 @@ export default function App() {
         }}
         onClose={() => setWeeklyBoardOpen(false)}
         onToast={showToast}
+        refreshNonce={boardRefreshNonce}
       />
 
       <div className="toast-host">

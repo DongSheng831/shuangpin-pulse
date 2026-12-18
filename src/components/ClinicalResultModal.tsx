@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   BOARD_MIN_ACCURACY,
+  fetchWeeklySteadinessBoard,
   formatIssueLabel,
+  predictWeeklyRank,
+  resolveGuestResultActionState,
   upsertLeaderboardCallsign,
   validateCallsign,
   type ClinicalRunSummary,
-  type LeaderboardProfile
+  type GuestVerifyState,
+  type LeaderboardProfile,
+  type PendingGuestClaim
 } from '../core/leaderboard/clinicalService';
 
 export interface ClinicalSubmitState {
@@ -21,10 +26,12 @@ interface ClinicalResultModalProps {
   isSignedIn: boolean;
   userId: string | null;
   submitState: ClinicalSubmitState;
+  guestVerifyState: GuestVerifyState;
   profile: LeaderboardProfile | null;
   profileLoaded: boolean;
   onProfileSaved: (profile: LeaderboardProfile) => void;
   onOpenSync: () => void;
+  onClaimAndOpenSync: (claim: PendingGuestClaim) => void;
   onOpenBoard: () => void;
   onRetry: () => void;
   onExitClinical: () => void;
@@ -39,10 +46,12 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
   isSignedIn,
   userId,
   submitState,
+  guestVerifyState,
   profile,
   profileLoaded,
   onProfileSaved,
   onOpenSync,
+  onClaimAndOpenSync,
   onOpenBoard,
   onRetry,
   onExitClinical,
@@ -52,19 +61,61 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
   const [callsignInput, setCallsignInput] = useState('');
   const [savingCallsign, setSavingCallsign] = useState(false);
   const [callsignError, setCallsignError] = useState('');
+  const [predictedRank, setPredictedRank] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) {
       setCallsignInput('');
       setCallsignError('');
       setSavingCallsign(false);
+      setPredictedRank(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || isSignedIn || !result) {
+      setPredictedRank(null);
+      return;
+    }
+    const actionState = resolveGuestResultActionState({
+      isSignedIn,
+      charCount: result.charCount,
+      accuracy: result.accuracy,
+      guestVerifyState
+    });
+    if (actionState !== 'verifying' && actionState !== 'claimable') {
+      setPredictedRank(null);
+      return;
+    }
+
+    let active = true;
+    void fetchWeeklySteadinessBoard(result.schemeId, result.weekKey).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setPredictedRank(
+          predictWeeklyRank(res.entries, result.wpm, result.accuracy)
+        );
+      } else {
+        setPredictedRank(null);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [open, isSignedIn, result, guestVerifyState]);
 
   if (!open || !result) return null;
 
   const issueLabel = formatIssueLabel(result.weekKey, result.schemeId);
   const needsCallsign = isSignedIn && Boolean(userId) && profileLoaded && !profile?.callsign;
+  const guestActionState = resolveGuestResultActionState({
+    isSignedIn,
+    charCount: result.charCount,
+    accuracy: result.accuracy,
+    guestVerifyState
+  });
+  const accGap = Math.max(0, BOARD_MIN_ACCURACY - result.accuracy);
 
   const handleSaveCallsign = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,6 +231,11 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
               >
                 {result.accuracy.toFixed(2)}%
               </div>
+              {!isSignedIn && result.accuracy < BOARD_MIN_ACCURACY && (
+                <div className="clinical-gap-hint tabular-nums">
+                  距本周入榜（{BOARD_MIN_ACCURACY}%）仅差 {accGap.toFixed(2)}%
+                </div>
+              )}
             </div>
             <div className="stat-box">
               <div className="stat-label">完成字数</div>
@@ -247,9 +303,39 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
             </form>
           )}
 
-          {!isSignedIn && (
+          {guestActionState === 'verifying' && (
+            <div className="clinical-status-box">
+              正在完成服务端 60 秒计时验真...
+            </div>
+          )}
+
+          {guestActionState === 'claimable' && (
+            <div className="clinical-status-box eligible">
+              成绩已达标（≥ {BOARD_MIN_ACCURACY}%）· 未登录仅存本机，15 分钟内登录将自动认领本轮成绩上榜
+            </div>
+          )}
+
+          {guestActionState === 'unverified_fallback' && (
+            <>
+              <div className="clinical-status-box">
+                本轮未完成服务端计时验证 · 登录后再打一轮 60s 即可参与本周稳健榜
+              </div>
+              <div className="guest-nudge-line">
+                <span>登录后下次 60 秒压测将自动计时上榜并同步错字病历</span>
+                <button type="button" className="link-subtle" onClick={onOpenSync}>
+                  登录同步
+                </button>
+              </div>
+            </>
+          )}
+
+          {guestActionState === 'below_threshold' && (
             <div className="guest-nudge-line">
-              <span>本地 60 秒成绩已生成 · 登录后可同步记录并参与每周稳健榜</span>
+              <span>
+                {result.wrongCount > 0
+                  ? `登录可永久保存本轮 ${result.wrongCount} 个错字病历，换设备接着练`
+                  : '登录可云端同步你的练习记录与诊断档案'}
+              </span>
               <button type="button" className="link-subtle" onClick={onOpenSync}>
                 登录同步
               </button>
@@ -264,9 +350,26 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
           <button type="button" className="btn-mag" onClick={onExitClinical}>
             返回常规练习
           </button>
-          <button type="button" className="btn-mag primary" onClick={onRetry}>
-            再来一轮 60s
-          </button>
+          {guestActionState === 'claimable' && guestVerifyState.claim ? (
+            <>
+              <button type="button" className="btn-mag" onClick={onRetry}>
+                再来一轮 60s
+              </button>
+              <button
+                type="button"
+                className="btn-mag primary"
+                onClick={() => onClaimAndOpenSync(guestVerifyState.claim!)}
+              >
+                {predictedRank !== null
+                  ? `登录认领本周第 ${predictedRank} 名`
+                  : '登录并写入本周稳健榜'}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn-mag primary" onClick={onRetry}>
+              再来一轮 60s
+            </button>
+          )}
         </div>
       </div>
     </div>

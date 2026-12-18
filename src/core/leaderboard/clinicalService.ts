@@ -10,6 +10,8 @@ import { getSupabaseClient, isSupabaseConfigured } from '../sync/supabaseClient'
 export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
 
 export const BOARD_MIN_ACCURACY = 90;
+const PENDING_GUEST_CLAIM_STORAGE_KEY = 'shuangpin_pulse_guest_claim_v1';
+const LEGACY_PENDING_CLINICAL_STORAGE_KEY = 'shuangpin_pulse_pending_clinical_v1';
 
 export interface ClinicalTelemetry {
   mean_iki: number;
@@ -55,6 +57,52 @@ export interface ClinicalRunSummary {
   wrongChars: string[];
   telemetry: ClinicalTelemetry;
   finishedAt: number;
+}
+
+export interface PendingGuestClaim {
+  claimToken: string;
+  schemeId: SchemeId;
+  weekKey: string;
+  wpm: number;
+  accuracy: number;
+  charCount: number;
+  claimExpiresAt: string;
+}
+
+export interface GuestVerifyState {
+  status: 'idle' | 'verifying' | 'verified' | 'unverified';
+  claim?: PendingGuestClaim;
+  reason?: string;
+}
+
+export interface GuestStartResult {
+  ok: boolean;
+  sessionId?: string;
+  claimToken?: string;
+  weekKey?: string;
+  error?: string;
+}
+
+export interface GuestFinishResult {
+  ok: boolean;
+  eligible?: boolean;
+  isVerified?: boolean;
+  claimExpiresAt?: string;
+  reason?: string;
+  error?: string;
+}
+
+export interface GuestClaimResult {
+  ok: boolean;
+  claimed: boolean;
+  eligible?: boolean;
+  sessionId?: string;
+  schemeId?: SchemeId;
+  weekKey?: string;
+  wpm?: number;
+  accuracy?: number;
+  reason?: string;
+  error?: string;
 }
 
 const SCHEME_TO_DB: Record<SchemeId, DbSchemeId> = {
@@ -378,5 +426,279 @@ export async function fetchWeeklySteadinessBoard(
       configured: true,
       error: '读取周度稳健榜失败，请稍后重试'
     };
+  }
+}
+
+/**
+ * Predicts 1-based rank on the weekly steadiness board using the exact
+ * SQL ordering (`wpm desc, accuracy desc`). Returns null when the board is empty
+ * or rank exceeds top 50.
+ */
+export function predictWeeklyRank(
+  entries: Pick<WeeklyBoardEntry, 'wpm' | 'accuracy'>[],
+  wpm: number,
+  accuracy: number
+): number | null {
+  if (!entries || entries.length === 0) return null;
+  let higherCount = 0;
+  for (const row of entries) {
+    if (row.wpm > wpm || (row.wpm === wpm && row.accuracy > accuracy)) {
+      higherCount += 1;
+    }
+  }
+  const rank = higherCount + 1;
+  return rank <= 50 ? rank : null;
+}
+
+export function savePendingGuestClaim(claim: PendingGuestClaim): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(PENDING_GUEST_CLAIM_STORAGE_KEY, JSON.stringify(claim));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadPendingGuestClaim(): PendingGuestClaim | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingGuestClaim>;
+    if (
+      !parsed ||
+      typeof parsed.claimToken !== 'string' ||
+      parsed.claimToken.trim().length === 0 ||
+      !parsed.schemeId ||
+      typeof parsed.weekKey !== 'string' ||
+      typeof parsed.wpm !== 'number' ||
+      typeof parsed.accuracy !== 'number' ||
+      typeof parsed.charCount !== 'number' ||
+      typeof parsed.claimExpiresAt !== 'string'
+    ) {
+      return null;
+    }
+    return parsed as PendingGuestClaim;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingGuestClaim(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
+    sessionStorage.removeItem(LEGACY_PENDING_CLINICAL_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isGuestClaimExpired(
+  claimExpiresAt: string,
+  nowMs: number = Date.now()
+): boolean {
+  const expiresMs = Date.parse(claimExpiresAt);
+  if (!Number.isFinite(expiresMs)) return true;
+  return nowMs >= expiresMs;
+}
+
+export type GuestResultActionState =
+  | 'signed_in'
+  | 'below_threshold'
+  | 'verifying'
+  | 'claimable'
+  | 'unverified_fallback';
+
+export function resolveGuestResultActionState(args: {
+  isSignedIn: boolean;
+  charCount: number;
+  accuracy: number;
+  guestVerifyState: GuestVerifyState;
+  nowMs?: number;
+}): GuestResultActionState {
+  if (args.isSignedIn) return 'signed_in';
+  if (args.charCount <= 0 || args.accuracy < BOARD_MIN_ACCURACY) {
+    return 'below_threshold';
+  }
+  if (args.guestVerifyState.status === 'verifying') {
+    return 'verifying';
+  }
+  if (
+    args.guestVerifyState.status === 'verified' &&
+    args.guestVerifyState.claim &&
+    !isGuestClaimExpired(args.guestVerifyState.claim.claimExpiresAt, args.nowMs)
+  ) {
+    return 'claimable';
+  }
+  return 'unverified_fallback';
+}
+
+export async function startGuestClinicalSession(
+  schemeId: SchemeId
+): Promise<GuestStartResult> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client.rpc('start_guest_clinical_session', {
+      p_scheme: toDbScheme(schemeId)
+    });
+    const payload = (data || {}) as {
+      session_id?: string;
+      claim_token?: string;
+      week_key?: string;
+    };
+    if (error || !payload.session_id || !payload.claim_token) {
+      return { ok: false, error: error?.message || '无法启动匿名压测锁分' };
+    }
+    return {
+      ok: true,
+      sessionId: payload.session_id,
+      claimToken: payload.claim_token,
+      weekKey: payload.week_key
+    };
+  } catch {
+    return { ok: false, error: '启动匿名压测锁分失败' };
+  }
+}
+
+export async function finishGuestClinicalSession(args: {
+  sessionId: string;
+  claimToken: string;
+  wpm: number;
+  accuracy: number;
+  charCount: number;
+  telemetry: ClinicalTelemetry;
+}): Promise<GuestFinishResult> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client.rpc('finish_guest_clinical_session', {
+      p_session_id: args.sessionId,
+      p_claim_token: args.claimToken,
+      p_wpm: args.wpm,
+      p_accuracy: args.accuracy,
+      p_char_count: args.charCount,
+      p_telemetry: args.telemetry
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    const payload = (data || {}) as {
+      eligible?: boolean;
+      is_verified?: boolean;
+      claim_expires_at?: string;
+      reason?: string;
+    };
+    return {
+      ok: true,
+      eligible: Boolean(payload.eligible),
+      isVerified: Boolean(payload.is_verified),
+      claimExpiresAt: payload.claim_expires_at,
+      reason: payload.reason
+    };
+  } catch {
+    return { ok: false, error: '服务端计时验真失败' };
+  }
+}
+
+export async function claimGuestClinicalSession(
+  claimToken: string
+): Promise<GuestClaimResult> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseConfigured()) {
+    return { ok: false, claimed: false, error: '当前站点未配置云同步服务' };
+  }
+  try {
+    const { data, error } = await client.rpc('claim_guest_clinical_session', {
+      p_claim_token: claimToken
+    });
+    if (error) {
+      return { ok: false, claimed: false, error: error.message };
+    }
+    const payload = (data || {}) as {
+      claimed?: boolean;
+      eligible?: boolean;
+      session_id?: string;
+      scheme?: DbSchemeId;
+      week_key?: string;
+      wpm?: number;
+      accuracy?: number;
+      reason?: string;
+    };
+    if (!payload.claimed) {
+      return {
+        ok: true,
+        claimed: false,
+        reason: payload.reason || 'expired_or_already_claimed'
+      };
+    }
+    return {
+      ok: true,
+      claimed: true,
+      eligible: Boolean(payload.eligible ?? true),
+      sessionId: payload.session_id,
+      schemeId: payload.scheme ? fromDbScheme(payload.scheme) : undefined,
+      weekKey: payload.week_key,
+      wpm: typeof payload.wpm === 'number' ? payload.wpm : undefined,
+      accuracy: typeof payload.accuracy === 'number' ? payload.accuracy : undefined
+    };
+  } catch {
+    return { ok: false, claimed: false, error: '认领成绩失败，请稍后重试' };
+  }
+}
+
+export async function executePendingGuestClaim(deps: {
+  lockRef: { current: boolean };
+  load?: () => PendingGuestClaim | null;
+  clear?: () => void;
+  isExpired?: (iso: string) => boolean;
+  claimRpc?: (token: string) => Promise<GuestClaimResult>;
+}): Promise<{
+  outcome: 'none' | 'locked' | 'expired' | 'claimed' | 'error';
+  claim?: PendingGuestClaim;
+  result?: GuestClaimResult;
+}> {
+  const load = deps.load || loadPendingGuestClaim;
+  const clear = deps.clear || clearPendingGuestClaim;
+  const isExpired = deps.isExpired || isGuestClaimExpired;
+  const claimRpc = deps.claimRpc || claimGuestClinicalSession;
+
+  const claim = load();
+  if (!claim) {
+    return { outcome: 'none' };
+  }
+  if (isExpired(claim.claimExpiresAt)) {
+    clear();
+    return { outcome: 'expired', claim };
+  }
+  if (deps.lockRef.current) {
+    return { outcome: 'locked', claim };
+  }
+
+  deps.lockRef.current = true;
+  try {
+    const res = await claimRpc(claim.claimToken);
+    if (res.ok && res.claimed) {
+      clear();
+      return { outcome: 'claimed', claim, result: res };
+    }
+    if (res.ok && !res.claimed) {
+      clear();
+      return { outcome: 'expired', claim, result: res };
+    }
+    return { outcome: 'error', claim, result: res };
+  } catch {
+    return {
+      outcome: 'error',
+      claim,
+      result: { ok: false, claimed: false, error: '认领成绩失败，请稍后重试' }
+    };
+  } finally {
+    deps.lockRef.current = false;
   }
 }

@@ -45,7 +45,16 @@ import {
   type LeaderboardProfile,
   type PendingGuestClaim
 } from './core/leaderboard/clinicalService';
+import {
+  runMentorDiagnosis,
+  type MentorDiagnosisCardData
+} from './core/ai/mentorRouter';
 import { generateTargetedTraining } from './core/ai/router';
+import {
+  buildDiagnosisTelemetry,
+  type DiagnosisTelemetryPayload,
+  type SessionErrorSample
+} from './core/ai/telemetry';
 import {
   loadByokConfig,
   saveByokConfig,
@@ -79,10 +88,12 @@ import {
 } from './core/corpus/shuffleQueue';
 import {
   diagnoseError,
+  getDimensionMeta,
   PHONETIC_DIMS,
   type MotorDimKey,
   type PhoneticDimKey
 } from './core/diagnosis/diagnoser';
+import { analyzeSessionKinetics } from './core/diagnosis/kinetics';
 import {
   createDefaultArchive,
   createEmptyMotorStats,
@@ -205,6 +216,9 @@ export default function App() {
   const [customArticle, setCustomArticle] = useState<ArticleItem | null>(null);
   const [coachBanner, setCoachBanner] = useState<TrainingResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [mentorTelemetry, setMentorTelemetry] = useState<DiagnosisTelemetryPayload | null>(null);
+  const [mentorDiagnosis, setMentorDiagnosis] = useState<MentorDiagnosisCardData | null>(null);
+  const [mentorLoading, setMentorLoading] = useState(false);
 
   const scheme = useMemo(() => getScheme(prefs.schemeId), [prefs.schemeId]);
 
@@ -292,6 +306,9 @@ export default function App() {
 
   const sessionStartRef = useRef<number>(0);
   const wordStartRef = useRef<number>(performance.now());
+  const firstKeyTsRef = useRef<number>(0);
+  const pendingStartLatencyRef = useRef<number>(0);
+  const sessionErrorSamplesRef = useRef<SessionErrorSample[]>([]);
   const lastWrongCharRef = useRef<string>('');
   const zenTimerRef = useRef<number | null>(null);
   const archiveRef = useRef<UserArchive>(archive);
@@ -519,6 +536,12 @@ export default function App() {
       lastWrongCharRef.current = '';
       sessionStartRef.current = 0;
       wordStartRef.current = performance.now();
+      firstKeyTsRef.current = 0;
+      pendingStartLatencyRef.current = 0;
+      sessionErrorSamplesRef.current = [];
+      setMentorTelemetry(null);
+      setMentorDiagnosis(null);
+      setMentorLoading(false);
       setSessionMetrics({
         correct: 0,
         wrong: 0,
@@ -734,13 +757,28 @@ export default function App() {
 
       const nextBuffer = inputBuffer + key;
       if (nextBuffer.length === 1) {
+        const key1Ts = performance.now();
+        firstKeyTsRef.current = key1Ts;
+        pendingStartLatencyRef.current = Math.max(
+          0,
+          Math.round(key1Ts - wordStartRef.current)
+        );
         playKeySound(prefs.soundMode, 'initial', key);
         setInputBuffer(nextBuffer);
         return;
       }
 
       const typedCode = nextBuffer.slice(0, 2);
-      const elapsedMs = Math.round(performance.now() - wordStartRef.current);
+      const key2Ts = performance.now();
+      const elapsedMs = Math.round(key2Ts - wordStartRef.current);
+      const startLatency =
+        pendingStartLatencyRef.current > 0
+          ? pendingStartLatencyRef.current
+          : Math.round(elapsedMs * 0.6);
+      const intraLatency =
+        firstKeyTsRef.current > 0
+          ? Math.max(0, Math.round(key2Ts - firstKeyTsRef.current))
+          : Math.round(elapsedMs * 0.4);
       const matched = target.validReadings.find((r) => r.code === typedCode);
       const now = Date.now();
 
@@ -752,7 +790,13 @@ export default function App() {
         const nextCorrect = sessionMetrics.correct + (wasWrongBefore ? 0 : 1);
         const nextChars = [
           ...sessionMetrics.chars,
-          { char: target.char, code: matched.code, ms: elapsedMs }
+          {
+            char: target.char,
+            code: matched.code,
+            ms: elapsedMs,
+            startLatency,
+            intraLatency
+          }
         ];
         const totalTried = nextCorrect + sessionMetrics.wrong;
         const acc =
@@ -811,6 +855,51 @@ export default function App() {
 
           let nextSessionLogs = prev.sessionLogs;
           let nextDailyHistory = prev.dailyHistory;
+          const nextPhonetic = { ...prev.phoneticDiagStats };
+          const nextMotorByScheme = { ...prev.motorDiagStatsByScheme };
+
+          if (!wasWrongBefore) {
+            if (['in', 'ing', 'en', 'eng', 'an', 'ang'].includes(target.final)) {
+              const cur = nextPhonetic.nasal || { count: 0, examples: [] };
+              if (cur.count > 0) {
+                nextPhonetic.nasal = {
+                  ...cur,
+                  recentCorrectStreak: (cur.recentCorrectStreak || 0) + 1
+                };
+              }
+            }
+            if (['z', 'c', 's', 'zh', 'ch', 'sh'].includes(target.initial)) {
+              const cur = nextPhonetic.retroflex || { count: 0, examples: [] };
+              if (cur.count > 0) {
+                nextPhonetic.retroflex = {
+                  ...cur,
+                  recentCorrectStreak: (cur.recentCorrectStreak || 0) + 1
+                };
+              }
+            }
+            if (['n', 'l', 'f', 'h'].includes(target.initial)) {
+              const cur = nextPhonetic.nlfh || { count: 0, examples: [] };
+              if (cur.count > 0) {
+                nextPhonetic.nlfh = {
+                  ...cur,
+                  recentCorrectStreak: (cur.recentCorrectStreak || 0) + 1
+                };
+              }
+            }
+            if (!target.initial) {
+              const schemeMotor = {
+                ...(nextMotorByScheme[scheme.id] || createEmptyMotorStats())
+              };
+              const curZero = schemeMotor.zero_initial || { count: 0, examples: [] };
+              if (curZero.count > 0) {
+                schemeMotor.zero_initial = {
+                  ...curZero,
+                  recentCorrectStreak: (curZero.recentCorrectStreak || 0) + 1
+                };
+                nextMotorByScheme[scheme.id] = schemeMotor;
+              }
+            }
+          }
 
           if (finished) {
             const logEntry: SessionLogEntry = {
@@ -833,6 +922,8 @@ export default function App() {
           const updated: UserArchive = {
             ...prev,
             updatedAt: now,
+            phoneticDiagStats: nextPhonetic,
+            motorDiagStatsByScheme: nextMotorByScheme,
             keyStatsByScheme: {
               ...prev.keyStatsByScheme,
               [scheme.id]: schemeStats
@@ -857,7 +948,12 @@ export default function App() {
             badge: '多音字通融',
             badgeClass: 'badge-habit',
             title: `${target.char} · 按「${matched.tonePy}」通过`,
-            tip: `本句语境推荐读「${target.tonePinyin || target.pinyin}」[${target.code.toUpperCase()}]`
+            tip:
+              target.contextLocked && target.contextPhrase
+                ? `在「${target.contextPhrase}」语境中推荐读「${
+                    target.tonePinyin || target.pinyin
+                  }」[${target.code.toUpperCase()}]`
+                : `本句语境推荐读「${target.tonePinyin || target.pinyin}」[${target.code.toUpperCase()}]`
           });
         } else {
           setDiagFeedback(null);
@@ -867,18 +963,60 @@ export default function App() {
         setInputBuffer('');
         setCursorIdx(nextIdx);
         wordStartRef.current = performance.now();
+        firstKeyTsRef.current = 0;
+        pendingStartLatencyRef.current = 0;
 
         if (finished) {
           playCompletionChime(prefs.soundMode);
           setIsSessionFinished(true);
           triggerZen(false);
           setReportOpen(true);
+
+          const kinetics = analyzeSessionKinetics(nextChars);
+          const telemetryPayload = buildDiagnosisTelemetry({
+            archive: archiveRef.current,
+            scheme,
+            wpm,
+            acc,
+            charCount: nextChars.length,
+            wrongCount: sessionMetrics.wrong,
+            kinetics,
+            errorSamples: sessionErrorSamplesRef.current,
+            now
+          });
+          setMentorTelemetry(telemetryPayload);
+          setMentorDiagnosis(null);
+          setMentorLoading(true);
+          void runMentorDiagnosis({
+            telemetry: telemetryPayload,
+            scheme,
+            byokConfig,
+            accessToken: authState.session?.access_token
+          })
+            .then((card) => {
+              setMentorDiagnosis(card);
+            })
+            .finally(() => {
+              setMentorLoading(false);
+            });
         }
       } else {
         playKeySound(prefs.soundMode, 'error', key);
         setWrongIndices((prev) => new Set(prev).add(cursorIdx));
 
         const diag = diagnoseError(target, typedCode, scheme);
+        const dimMeta = getDimensionMeta(scheme)[diag.dimension];
+        sessionErrorSamplesRef.current = [
+          ...sessionErrorSamplesRef.current,
+          {
+            char: target.char,
+            expectedCode: target.code,
+            typedCode,
+            pinyin: target.pinyin,
+            rootCause: diag.dimension,
+            rootCauseName: dimMeta?.name || diag.badge
+          }
+        ].slice(0, 24);
         setDiagFeedback({
           badge: diag.badge,
           badgeClass: diag.badgeClass,
@@ -937,7 +1075,12 @@ export default function App() {
             const examples = cur.examples.includes(diag.exampleLabel)
               ? cur.examples
               : [diag.exampleLabel, ...cur.examples].slice(0, 8);
-            nextPhonetic[dim] = { count: cur.count + 1, examples };
+            nextPhonetic[dim] = {
+              count: cur.count + 1,
+              examples,
+              lastErrorAt: now,
+              recentCorrectStreak: 0
+            };
           } else {
             const dim = diag.dimension as MotorDimKey;
             const schemeMotor = {
@@ -947,7 +1090,12 @@ export default function App() {
             const examples = cur.examples.includes(diag.exampleLabel)
               ? cur.examples
               : [diag.exampleLabel, ...cur.examples].slice(0, 8);
-            schemeMotor[dim] = { count: cur.count + 1, examples };
+            schemeMotor[dim] = {
+              count: cur.count + 1,
+              examples,
+              lastErrorAt: now,
+              recentCorrectStreak: 0
+            };
             nextMotorByScheme[scheme.id] = schemeMotor;
           }
 
@@ -986,7 +1134,9 @@ export default function App() {
     },
     [
       authState.configured,
+      authState.session?.access_token,
       authState.user,
+      byokConfig,
       clinicalPhase,
       cursorIdx,
       findNextHanIdx,
@@ -1845,14 +1995,39 @@ export default function App() {
         wrongCount={sessionMetrics.wrong}
         wrongChars={sessionMetrics.wrongChars}
         slowChars={slowChars}
+        telemetry={mentorTelemetry}
+        mentorDiagnosis={mentorDiagnosis}
+        mentorLoading={mentorLoading}
         onClose={() => setReportOpen(false)}
         onNextArticle={() => loadCategory(currentCategory)}
         onRestart={() => resetTypingState()}
         onRunTargetedTraining={() => void handleRunTargetedTraining()}
+        onStartTargetedDrill={(text, title = 'V3 靶向强化短文', focus = '9 维弱点定向训练') => {
+          const item: ArticleItem = {
+            id: `mentor-drill-${Date.now()}`,
+            topic: 'tech',
+            topicLabel: 'V3 靶向',
+            title,
+            focus,
+            text
+          };
+          setPracticeMode('practice');
+          setCustomArticle(item);
+          setCoachBanner(null);
+          resetTypingState(parseTextToTokens(text, scheme));
+          showToast('已载入 V3 靶向强化短文');
+        }}
+        onOpenAiSettings={() => {
+          setReportOpen(false);
+          setAiUnavailableNotice(null);
+          setAiSettingsTab('byok');
+          setAiSettingsOpen(true);
+        }}
         onExportImage={() => {
           setReportOpen(false);
           setPosterOpen(true);
         }}
+        onToast={showToast}
       />
 
       <ProfileModal

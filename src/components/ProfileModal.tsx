@@ -1,6 +1,8 @@
 import React from 'react';
 import type { CampCategory } from '../core/corpus/presets';
 import {
+  computeDecayedWeight,
+  DIAG_CATEGORY_GROUPS,
   getDimensionMeta,
   MOTOR_DIMS,
   PHONETIC_DIMS
@@ -68,11 +70,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     keys.map((k) => {
       const info = meta[k];
       const st = combined[k] || { count: 0, examples: [] };
+      const activeWeight = computeDecayedWeight(st);
       return (
         <div key={k} className="diag-card">
           <div className="diag-card-top">
             <span className="diag-card-name">{info.name}</span>
-            <span className="diag-count">{st.count} 次</span>
+            <span className="diag-count tabular-nums">
+              {st.count} 次{st.count > 0 ? ` · 活跃 ${activeWeight.toFixed(1)}` : ''}
+            </span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{info.desc}</div>
           <div className="diag-examples">
@@ -106,7 +111,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     >
       <div className="modal-panel">
         <div className="modal-head">
-          <div className="modal-title">7 维病根深度诊断报告 · {scheme.name}</div>
+          <div className="modal-title">9 维病根深度诊断报告 · {scheme.name}</div>
           <button type="button" className="modal-close" onClick={onClose}>
             ✕
           </button>
@@ -171,15 +176,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           )}
 
-          <div>
-            <div className="field-label">一、语音基础维度（拼音辨音）</div>
-            <div className="diag-grid">{renderCards(PHONETIC_DIMS)}</div>
-          </div>
-
-          <div>
-            <div className="field-label">二、键位与手指操作维度</div>
-            <div className="diag-grid">{renderCards(MOTOR_DIMS)}</div>
-          </div>
+          {DIAG_CATEGORY_GROUPS.map((group, idx) => (
+            <div key={group.key}>
+              <div className="field-label">
+                {idx + 1}. {group.label}
+              </div>
+              <div className="diag-grid">{renderCards(group.dims)}</div>
+            </div>
+          ))}
         </div>
 
         <div className="modal-foot">

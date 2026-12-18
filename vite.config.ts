@@ -1,9 +1,28 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function devAiDiagnoseFallbackPlugin(): Plugin {
+  const reply = (_req: unknown, res: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void }) => {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ available: false, fallbackReason: 'local_preview' }));
+  };
+  return {
+    name: 'dev-ai-diagnose-fallback',
+    configureServer(server) {
+      server.middlewares.use('/api/ai-diagnose', reply);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use('/api/ai-diagnose', reply);
+    }
+  };
+}
+
 export default defineConfig({
   plugins: [
+    devAiDiagnoseFallbackPlugin(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

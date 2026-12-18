@@ -1,10 +1,10 @@
 import React from 'react';
+import type { MentorDiagnosisCardData } from '../core/ai/mentorRouter';
+import type { DiagnosisTelemetryPayload } from '../core/ai/telemetry';
+import type { CharKineticTiming } from '../core/diagnosis/kinetics';
+import { MentorDiagnosisCard } from './MentorDiagnosisCard';
 
-export interface CharTiming {
-  char: string;
-  code: string;
-  ms: number;
-}
+export type CharTiming = CharKineticTiming;
 
 interface SessionReportModalProps {
   open: boolean;
@@ -13,11 +13,17 @@ interface SessionReportModalProps {
   wrongCount: number;
   wrongChars: string[];
   slowChars: CharTiming[];
+  telemetry: DiagnosisTelemetryPayload | null;
+  mentorDiagnosis: MentorDiagnosisCardData | null;
+  mentorLoading: boolean;
   onClose: () => void;
   onNextArticle: () => void;
   onRestart: () => void;
   onRunTargetedTraining: () => void;
+  onStartTargetedDrill: (text: string, title?: string, focus?: string) => void;
+  onOpenAiSettings: () => void;
   onExportImage: () => void;
+  onToast: (msg: string) => void;
 }
 
 export const SessionReportModal: React.FC<SessionReportModalProps> = ({
@@ -27,11 +33,17 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
   wrongCount,
   wrongChars,
   slowChars,
+  telemetry,
+  mentorDiagnosis,
+  mentorLoading,
   onClose,
   onNextArticle,
   onRestart,
   onRunTargetedTraining,
-  onExportImage
+  onStartTargetedDrill,
+  onOpenAiSettings,
+  onExportImage,
+  onToast
 }) => {
   if (!open) return null;
 
@@ -104,6 +116,15 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
               ))}
             </div>
           </div>
+
+          <MentorDiagnosisCard
+            telemetry={telemetry}
+            diagnosis={mentorDiagnosis}
+            loading={mentorLoading}
+            onStartTargetedDrill={onStartTargetedDrill}
+            onOpenAiSettings={onOpenAiSettings}
+            onToast={onToast}
+          />
         </div>
 
         <div className="modal-foot">

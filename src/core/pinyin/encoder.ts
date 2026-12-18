@@ -1,5 +1,6 @@
 import { pinyin } from 'pinyin-pro';
 import type { ShuangpinScheme } from '../schemes/types';
+import { resolvePolyphoneContextOverrides } from './polyphoneContext';
 import { normalizePinyin, splitSyllable } from './syllable';
 
 export interface EncodedSyllable {
@@ -26,6 +27,8 @@ export interface HanToken {
   final: string;
   code: string;
   validReadings: ValidReading[];
+  contextLocked?: boolean;
+  contextPhrase?: string;
 }
 
 export interface PunctToken {
@@ -138,12 +141,14 @@ export function parseTextToTokens(
     toneArr = [];
   }
 
+  const contextOverrides = resolvePolyphoneContextOverrides(safeText);
   const result: TypingToken[] = [];
   for (let i = 0; i < safeText.length; i++) {
     const ch = safeText[i];
     if (/[\u4e00-\u9fa5]/.test(ch)) {
-      let py = normalizePinyin(plainArr[i] || '');
-      let tonePy = toneArr[i] || py;
+      const override = contextOverrides.get(i);
+      let py = override ? normalizePinyin(override.plain) : normalizePinyin(plainArr[i] || '');
+      let tonePy = override ? override.tone : toneArr[i] || py;
       if (!py) {
         try {
           py = normalizePinyin(pinyin(ch, { toneType: 'none' }));
@@ -162,7 +167,9 @@ export function parseTextToTokens(
           initial: encoded.initial,
           final: encoded.final,
           code: encoded.code,
-          validReadings: getAllValidReadings(ch, tonePy, py, scheme)
+          validReadings: getAllValidReadings(ch, tonePy, py, scheme),
+          contextLocked: Boolean(override),
+          contextPhrase: override?.phrase
         });
         continue;
       }

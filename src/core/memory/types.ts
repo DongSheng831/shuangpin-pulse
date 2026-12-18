@@ -5,6 +5,8 @@ import type { SchemeId } from '../schemes/types';
 export interface DiagBucket {
   count: number;
   examples: string[];
+  lastErrorAt?: number;
+  recentCorrectStreak?: number;
 }
 
 export interface CharMemoryEntry {

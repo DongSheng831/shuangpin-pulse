@@ -27,7 +27,17 @@ function mergeBucket(a?: DiagBucket, b?: DiagBucket): DiagBucket {
       if (examples.length >= 8) break;
     }
   }
-  return { count, examples };
+  const lastErrorAt = Math.max(a?.lastErrorAt || 0, b?.lastErrorAt || 0);
+  const recentCorrectStreak =
+    (a?.lastErrorAt || 0) >= (b?.lastErrorAt || 0)
+      ? Math.max(a?.recentCorrectStreak || 0, b?.recentCorrectStreak || 0)
+      : Math.max(b?.recentCorrectStreak || 0, 0);
+  return {
+    count,
+    examples,
+    ...(lastErrorAt > 0 ? { lastErrorAt } : {}),
+    ...(recentCorrectStreak > 0 ? { recentCorrectStreak } : {})
+  };
 }
 
 function mergeKeyStatsMap(

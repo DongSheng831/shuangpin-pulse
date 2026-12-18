@@ -23,15 +23,17 @@ export function getTodayStr(date = new Date()): string {
 }
 
 function emptyBucket(): DiagBucket {
-  return { count: 0, examples: [] };
+  return { count: 0, examples: [], lastErrorAt: 0, recentCorrectStreak: 0 };
 }
 
 export function createEmptyMotorStats(): Record<MotorDimKey, DiagBucket> {
   return {
     adjacent: emptyBucket(),
     scheme_map: emptyBucket(),
+    zero_initial: emptyBucket(),
     transpose: emptyBucket(),
-    fullpy: emptyBucket()
+    fullpy: emptyBucket(),
+    cross_scheme: emptyBucket()
   };
 }
 
@@ -113,8 +115,10 @@ export function getCombinedDiagStats(
     nlfh: archive.phoneticDiagStats.nlfh || emptyBucket(),
     adjacent: motor.adjacent || emptyBucket(),
     scheme_map: motor.scheme_map || emptyBucket(),
+    zero_initial: motor.zero_initial || emptyBucket(),
     transpose: motor.transpose || emptyBucket(),
-    fullpy: motor.fullpy || emptyBucket()
+    fullpy: motor.fullpy || emptyBucket(),
+    cross_scheme: motor.cross_scheme || emptyBucket()
   };
 }
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { MentorDiagnosisCardData } from '../core/ai/mentorRouter';
+import { parsePastedAiText } from '../core/ai/pasteParser';
 import {
   buildMentorDiagnosisPrompt,
   type DiagnosisTelemetryPayload
@@ -10,6 +11,11 @@ interface MentorDiagnosisCardProps {
   diagnosis: MentorDiagnosisCardData | null;
   loading: boolean;
   onStartTargetedDrill: (text: string, title?: string, focus?: string) => void;
+  onApplyExternalDiagnosis?: (data: {
+    rootCauseAnalysis?: string;
+    fixTips?: string[];
+    targetedDrillText: string;
+  }) => void;
   onOpenAiSettings: () => void;
   onToast: (msg: string) => void;
 }
@@ -19,6 +25,7 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
   diagnosis,
   loading,
   onStartTargetedDrill,
+  onApplyExternalDiagnosis,
   onOpenAiSettings,
   onToast
 }) => {
@@ -50,15 +57,33 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
   };
 
   const handleLoadPasted = () => {
-    const clean = pastedText.trim();
-    const hanCount = (clean.match(/[\u4e00-\u9fa5]/g) || []).length;
-    if (hanCount < 10) {
-      onToast('请至少粘贴 10 个以上的汉字短文');
+    const parsed = parsePastedAiText(pastedText);
+    if (!parsed.ok) {
+      onToast(parsed.error);
       return;
     }
+
     setPasteOpen(false);
     setPastedText('');
-    onStartTargetedDrill(clean, 'AI 外部问诊特训', '自定义粘贴短文');
+
+    if (
+      (parsed.rootCauseAnalysis || (parsed.fixTips && parsed.fixTips.length > 0)) &&
+      onApplyExternalDiagnosis
+    ) {
+      onApplyExternalDiagnosis({
+        rootCauseAnalysis: parsed.rootCauseAnalysis,
+        fixTips: parsed.fixTips,
+        targetedDrillText: parsed.text
+      });
+      onToast('已解析外部 AI 处方并回填卡片，点击「一键开练此靶向短文」即可开打');
+      return;
+    }
+
+    onStartTargetedDrill(
+      parsed.text,
+      parsed.title || 'AI 外部问诊特训',
+      parsed.focus || '外部 AI 靶向短文'
+    );
   };
 
   return (
@@ -152,7 +177,7 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
                 className="field-input"
                 rows={3}
                 style={{ padding: '8px 10px', height: 'auto', fontSize: 12.5 }}
-                placeholder="把外部 AI（豆包/DeepSeek/Kimi）生成的中文短文粘贴到这里，直接进入打字区开练..."
+                placeholder="可直接粘贴外部 AI（豆包/DeepSeek/Kimi）返回的整段 JSON 或纯中文短文..."
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
               />

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAiDiagnoseRequest } from '../api/ai-diagnose';
 import { runMentorDiagnosis } from '../src/core/ai/mentorRouter';
+import { parsePastedAiText } from '../src/core/ai/pasteParser';
 import {
   buildDiagnosisTelemetry,
   buildMentorDiagnosisPrompt
@@ -156,6 +157,7 @@ describe('V3 Mentor Diagnosis Engine & 4-Level AI Router', () => {
     const prompt = buildMentorDiagnosisPrompt(telemetry);
     expect(prompt).toContain('旧: 期望 JQ / 实按 JX');
     expect(prompt).toContain('rootCauseAnalysis');
+    expect(prompt).toContain('严禁包含换行符');
 
     // L3 fallback when L2 returns available:false (HTTP 200)
     const l3Card = await runMentorDiagnosis({
@@ -205,5 +207,67 @@ describe('V3 Mentor Diagnosis Engine & 4-Level AI Router', () => {
     });
     expect(l1Card.source).toBe('l1_byok');
     expect(l1Card.sourceBadge).toContain('L1');
+  });
+
+  it('parses clean JSON, alternate keys, malformed JSON, plain text, and rejects corrupted JSON', () => {
+    // 1. Markdown-fenced JSON with chatter before/after
+    const fenced = `好的，这是为你定制的处方：
+\`\`\`json
+{
+  "rootCauseAnalysis": "首键启动偏慢且前后鼻音容易混用。",
+  "fixTips": ["口诀一：先定声母再落韵母", "口诀二：前后鼻音分开练"],
+  "targetedDrillText": "清晨的宁静庭院里，**微风**轻轻吹过青青的草坪，\\n新朋友带着旧相机沿着小路慢慢前行。"
+}
+\`\`\`
+祝你练习顺利！`;
+    const res1 = parsePastedAiText(fenced);
+    expect(res1.ok).toBe(true);
+    if (res1.ok) {
+      expect(res1.extractedFromJson).toBe(true);
+      expect(res1.rootCauseAnalysis).toBe('首键启动偏慢且前后鼻音容易混用。');
+      expect(res1.fixTips).toHaveLength(2);
+      expect(res1.text).toBe(
+        '清晨的宁静庭院里，微风轻轻吹过青青的草坪， 新朋友带着旧相机沿着小路慢慢前行。'
+      );
+      expect(res1.text).not.toContain('**');
+      expect(res1.text).not.toContain('{');
+    }
+
+    // 2. Alternate keys (article / text)
+    const altRes = parsePastedAiText(
+      JSON.stringify({
+        article: '今天天气真不错，大家一起去公园散步顺便聊聊双拼练习心得。'
+      })
+    );
+    expect(altRes.ok).toBe(true);
+    if (altRes.ok) {
+      expect(altRes.text).toContain('今天天气真不错');
+    }
+
+    // 3. Malformed / truncated JSON fallback via regex
+    const brokenJson = `{"rootCauseAnalysis": "韵母盲区" "targetedDrillText": "傍晚的城市灯火通明，程序员在键盘上敲出流畅的节奏与清晰的思考。`;
+    const resBroken = parsePastedAiText(brokenJson);
+    expect(resBroken.ok).toBe(true);
+    if (resBroken.ok) {
+      expect(resBroken.extractedFromJson).toBe(true);
+      expect(resBroken.text).toBe(
+        '傍晚的城市灯火通明，程序员在键盘上敲出流畅的节奏与清晰的思考。'
+      );
+      expect(resBroken.text).not.toContain('targetedDrillText');
+    }
+
+    // 4. Plain Chinese text with Markdown formatting
+    const plainRes = parsePastedAiText('# 练习标题\n> **认真**观察每一个声母和韵母的衔接，保持稳定的节奏感。');
+    expect(plainRes.ok).toBe(true);
+    if (plainRes.ok) {
+      expect(plainRes.extractedFromJson).toBe(false);
+      expect(plainRes.text).toBe(
+        '练习标题 认真观察每一个声母和韵母的衔接，保持稳定的节奏感。'
+      );
+    }
+
+    // 5. Corrupted JSON / code with no valid Chinese text is rejected cleanly
+    const badRes = parsePastedAiText('{"targetedDrillText": "hello world 123"}');
+    expect(badRes.ok).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { parsePastedAiText } from '../core/ai/pasteParser';
 import { buildWeaknessPrompt } from '../core/ai/promptBuilder';
 import type { ByokConfig, ByokProvider } from '../core/ai/types';
 import type { UserArchive } from '../core/memory/types';
@@ -211,11 +212,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   type="button"
                   className="btn-mag primary"
                   onClick={() => {
-                    if (!customText.trim() || !/[\u4e00-\u9fa5]/.test(customText)) {
-                      onToast('请先粘贴包含中文汉字的短文');
+                    const parsed = parsePastedAiText(customText);
+                    if (!parsed.ok) {
+                      onToast(parsed.error);
                       return;
                     }
-                    onLoadCustomText(customText.trim());
+                    onLoadCustomText(parsed.text);
                     setCustomText('');
                     onClose();
                   }}

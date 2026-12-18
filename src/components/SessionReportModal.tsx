@@ -21,6 +21,11 @@ interface SessionReportModalProps {
   onRestart: () => void;
   onRunTargetedTraining: () => void;
   onStartTargetedDrill: (text: string, title?: string, focus?: string) => void;
+  onApplyExternalDiagnosis?: (data: {
+    rootCauseAnalysis?: string;
+    fixTips?: string[];
+    targetedDrillText: string;
+  }) => void;
   onOpenAiSettings: () => void;
   onExportImage: () => void;
   onToast: (msg: string) => void;
@@ -41,6 +46,7 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
   onRestart,
   onRunTargetedTraining,
   onStartTargetedDrill,
+  onApplyExternalDiagnosis,
   onOpenAiSettings,
   onExportImage,
   onToast
@@ -122,6 +128,7 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
             diagnosis={mentorDiagnosis}
             loading={mentorLoading}
             onStartTargetedDrill={onStartTargetedDrill}
+            onApplyExternalDiagnosis={onApplyExternalDiagnosis}
             onOpenAiSettings={onOpenAiSettings}
             onToast={onToast}
           />

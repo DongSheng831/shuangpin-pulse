@@ -2017,6 +2017,21 @@ export default function App() {
           resetTypingState(parseTextToTokens(text, scheme));
           showToast('已载入 V3 靶向强化短文');
         }}
+        onApplyExternalDiagnosis={(ext) => {
+          setMentorDiagnosis((prev) => ({
+            source: 'l3_local',
+            sourceBadge: 'L4 · 外部 AI 问诊导入',
+            rootCauseAnalysis:
+              ext.rootCauseAnalysis ||
+              prev?.rootCauseAnalysis ||
+              '已载入外部 AI 深度诊断短文。',
+            fixTips:
+              ext.fixTips && ext.fixTips.length > 0
+                ? ext.fixTips
+                : prev?.fixTips || [],
+            targetedDrillText: ext.targetedDrillText
+          }));
+        }}
         onOpenAiSettings={() => {
           setReportOpen(false);
           setAiUnavailableNotice(null);

@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildClinicalPassage,
+  clearPendingCallsign,
   clearPendingGuestClaim,
   computeIkiTelemetry,
   executePendingGuestClaim,
+  formatClaimRemaining,
   formatIssueLabel,
   fromDbScheme,
   getCurrentShanghaiWeekKey,
   isGuestClaimExpired,
+  loadPendingCallsign,
   loadPendingGuestClaim,
   predictWeeklyRank,
   resolveGuestResultActionState,
+  savePendingCallsign,
   savePendingGuestClaim,
   toDbScheme,
   validateCallsign,
@@ -18,7 +22,12 @@ import {
 } from '../src/core/leaderboard/clinicalService';
 import { parseTextToTokens } from '../src/core/pinyin/encoder';
 import { getScheme } from '../src/core/schemes/registry';
-import { maskEmail } from '../src/core/sync/syncService';
+import {
+  applyEmailSuffix,
+  loadLastLoginEmail,
+  maskEmail,
+  saveLastLoginEmail
+} from '../src/core/sync/syncService';
 
 describe('Clinical Stress Test & Weekly Steadiness Board', () => {
   it('maps frontend SchemeId to exact Supabase DB scheme names bidirectionally', () => {
@@ -119,19 +128,21 @@ describe('Guest 60s Claim Token & Expiration Flow', () => {
     vi.unstubAllGlobals();
   });
 
-  function installMockSessionStorage() {
-    const store = new Map<string, string>();
-    const mockStorage = {
-      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+  function installMockWebStorage() {
+    const localMap = new Map<string, string>();
+    const sessionMap = new Map<string, string>();
+    const makeStore = (m: Map<string, string>) => ({
+      getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
       setItem: (k: string, v: string) => {
-        store.set(k, String(v));
+        m.set(k, String(v));
       },
       removeItem: (k: string) => {
-        store.delete(k);
+        m.delete(k);
       }
-    };
-    vi.stubGlobal('sessionStorage', mockStorage);
-    return store;
+    });
+    vi.stubGlobal('localStorage', makeStore(localMap));
+    vi.stubGlobal('sessionStorage', makeStore(sessionMap));
+    return { localMap, sessionMap };
   }
 
   const sampleClaim: PendingGuestClaim = {
@@ -144,19 +155,21 @@ describe('Guest 60s Claim Token & Expiration Flow', () => {
     claimExpiresAt: '2026-12-19T06:00:00.000Z'
   };
 
-  it('saves, loads, validates, and clears pending guest claim in sessionStorage', () => {
-    const store = installMockSessionStorage();
-    store.set('shuangpin_pulse_pending_clinical_v1', '{"legacy":true}');
+  it('saves, loads, validates, and clears pending guest claim in localStorage (cross-tab)', () => {
+    const { localMap, sessionMap } = installMockWebStorage();
+    sessionMap.set('shuangpin_pulse_pending_clinical_v1', '{"legacy":true}');
+    sessionMap.set('shuangpin_pulse_guest_claim_v1', '{"legacySession":true}');
 
     expect(loadPendingGuestClaim()).toBeNull();
     savePendingGuestClaim(sampleClaim);
+    expect(localMap.has('shuangpin_pulse_guest_claim_v1')).toBe(true);
     expect(loadPendingGuestClaim()).toEqual(sampleClaim);
 
     // Invalid JSON or missing required fields returns null
-    store.set('shuangpin_pulse_guest_claim_v1', '{bad json');
+    localMap.set('shuangpin_pulse_guest_claim_v1', '{bad json');
     expect(loadPendingGuestClaim()).toBeNull();
 
-    store.set(
+    localMap.set(
       'shuangpin_pulse_guest_claim_v1',
       JSON.stringify({ claimToken: '', schemeId: 'zrm' })
     );
@@ -165,7 +178,50 @@ describe('Guest 60s Claim Token & Expiration Flow', () => {
     savePendingGuestClaim(sampleClaim);
     clearPendingGuestClaim();
     expect(loadPendingGuestClaim()).toBeNull();
-    expect(store.has('shuangpin_pulse_pending_clinical_v1')).toBe(false);
+    expect(localMap.has('shuangpin_pulse_guest_claim_v1')).toBe(false);
+    expect(sessionMap.has('shuangpin_pulse_pending_clinical_v1')).toBe(false);
+    expect(sessionMap.has('shuangpin_pulse_guest_claim_v1')).toBe(false);
+  });
+
+  it('formats remaining claim countdown MM:SS and returns null when expired', () => {
+    const expiresAt = '2026-12-19T06:15:00.000Z';
+    expect(
+      formatClaimRemaining(expiresAt, Date.parse('2026-12-19T06:00:00.000Z'))
+    ).toBe('15:00');
+    expect(
+      formatClaimRemaining(expiresAt, Date.parse('2026-12-19T06:14:05.500Z'))
+    ).toBe('00:55');
+    expect(
+      formatClaimRemaining(expiresAt, Date.parse('2026-12-19T06:15:00.000Z'))
+    ).toBeNull();
+    expect(formatClaimRemaining('invalid', Date.now())).toBeNull();
+  });
+
+  it('stores valid pre-login callsign in localStorage and ignores invalid ones', () => {
+    installMockWebStorage();
+    expect(loadPendingCallsign()).toBeNull();
+    savePendingCallsign('A');
+    expect(loadPendingCallsign()).toBeNull();
+    savePendingCallsign('  墨影双拼  ');
+    expect(loadPendingCallsign()).toBe('墨影双拼');
+    clearPendingCallsign();
+    expect(loadPendingCallsign()).toBeNull();
+  });
+
+  it('completes and switches email suffixes cleanly and remembers last login email', () => {
+    installMockWebStorage();
+    expect(applyEmailSuffix('', '@qq.com')).toBe('');
+    expect(applyEmailSuffix('   ', '@qq.com')).toBe('');
+    expect(applyEmailSuffix('alice', '@qq.com')).toBe('alice@qq.com');
+    expect(applyEmailSuffix('  alice@g ', '@gmail.com')).toBe('alice@gmail.com');
+    expect(applyEmailSuffix('alice@qq.com', '@163.com')).toBe('alice@163.com');
+    expect(applyEmailSuffix('@qq.com', '@163.com')).toBe('');
+
+    expect(loadLastLoginEmail()).toBe('');
+    saveLastLoginEmail('not-an-email');
+    expect(loadLastLoginEmail()).toBe('');
+    saveLastLoginEmail('  alice@qq.com  ');
+    expect(loadLastLoginEmail()).toBe('alice@qq.com');
   });
 
   it('evaluates 15-minute claim expiration accurately', () => {
@@ -244,7 +300,7 @@ describe('Guest 60s Claim Token & Expiration Flow', () => {
   });
 
   it('prevents duplicate claims, clears expired tokens, and preserves token on transient error', async () => {
-    installMockSessionStorage();
+    installMockWebStorage();
 
     // 1. Concurrent lock prevents duplicate RPC invocation
     savePendingGuestClaim(sampleClaim);

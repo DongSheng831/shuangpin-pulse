@@ -31,7 +31,7 @@ interface ClinicalResultModalProps {
   profileLoaded: boolean;
   onProfileSaved: (profile: LeaderboardProfile) => void;
   onOpenSync: () => void;
-  onClaimAndOpenSync: (claim: PendingGuestClaim) => void;
+  onClaimAndOpenSync: (claim: PendingGuestClaim, predictedRank: number | null) => void;
   onOpenBoard: () => void;
   onRetry: () => void;
   onExitClinical: () => void;
@@ -358,7 +358,7 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
               <button
                 type="button"
                 className="btn-mag primary"
-                onClick={() => onClaimAndOpenSync(guestVerifyState.claim!)}
+                onClick={() => onClaimAndOpenSync(guestVerifyState.claim!, predictedRank)}
               >
                 {predictedRank !== null
                   ? `登录认领本周第 ${predictedRank} 名`

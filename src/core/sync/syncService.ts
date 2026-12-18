@@ -10,6 +10,50 @@ export interface SyncAuthState {
   session: Session | null;
 }
 
+export const EMAIL_SUFFIX_OPTIONS = [
+  '@qq.com',
+  '@163.com',
+  '@gmail.com',
+  '@outlook.com',
+  '@icloud.com'
+] as const;
+
+const LAST_EMAIL_STORAGE_KEY = 'shuangpin_last_email';
+
+export function applyEmailSuffix(currentInput: string, suffix: string): string {
+  const trimmed = currentInput.trim();
+  if (!trimmed) return '';
+  const normalizedSuffix = suffix.startsWith('@') ? suffix : `@${suffix}`;
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx >= 0) {
+    const local = trimmed.slice(0, atIdx).trim();
+    if (!local) return '';
+    return `${local}${normalizedSuffix}`;
+  }
+  return `${trimmed}${normalizedSuffix}`;
+}
+
+export function saveLastLoginEmail(email: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const trimmed = email.trim();
+    if (trimmed && trimmed.includes('@')) {
+      localStorage.setItem(LAST_EMAIL_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadLastLoginEmail(): string {
+  if (typeof localStorage === 'undefined') return '';
+  try {
+    return localStorage.getItem(LAST_EMAIL_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
 export function maskEmail(email: string | null | undefined): string {
   const trimmed = String(email || '').trim();
   if (!trimmed) return '已脱敏账号';
@@ -77,8 +121,8 @@ export async function verifyEmailOtp(
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
   const cleanToken = token.replace(/\s+/g, '').trim();
-  if (!/^\d{6}$/.test(cleanToken)) {
-    return { ok: false, error: '请输入 6 位数字验证码' };
+  if (!/^\d{6}$|^\d{8}$/.test(cleanToken)) {
+    return { ok: false, error: '请输入 6 位或 8 位数字验证码' };
   }
   const { error } = await client.auth.verifyOtp({
     email: email.trim(),

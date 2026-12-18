@@ -12,6 +12,7 @@ export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
 export const BOARD_MIN_ACCURACY = 90;
 const PENDING_GUEST_CLAIM_STORAGE_KEY = 'shuangpin_pulse_guest_claim_v1';
 const LEGACY_PENDING_CLINICAL_STORAGE_KEY = 'shuangpin_pulse_pending_clinical_v1';
+const PENDING_CALLSIGN_STORAGE_KEY = 'shuangpin_pulse_pending_callsign_v1';
 
 export interface ClinicalTelemetry {
   mean_iki: number;
@@ -451,18 +452,18 @@ export function predictWeeklyRank(
 }
 
 export function savePendingGuestClaim(claim: PendingGuestClaim): void {
-  if (typeof sessionStorage === 'undefined') return;
+  if (typeof localStorage === 'undefined') return;
   try {
-    sessionStorage.setItem(PENDING_GUEST_CLAIM_STORAGE_KEY, JSON.stringify(claim));
+    localStorage.setItem(PENDING_GUEST_CLAIM_STORAGE_KEY, JSON.stringify(claim));
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export function loadPendingGuestClaim(): PendingGuestClaim | null {
-  if (typeof sessionStorage === 'undefined') return null;
+  if (typeof localStorage === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
+    const raw = localStorage.getItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PendingGuestClaim>;
     if (
@@ -485,10 +486,67 @@ export function loadPendingGuestClaim(): PendingGuestClaim | null {
 }
 
 export function clearPendingGuestClaim(): void {
-  if (typeof sessionStorage === 'undefined') return;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      sessionStorage.removeItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
+      sessionStorage.removeItem(LEGACY_PENDING_CLINICAL_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function formatClaimRemaining(
+  claimExpiresAt: string,
+  nowMs: number = Date.now()
+): string | null {
+  const expiresMs = Date.parse(claimExpiresAt);
+  if (!Number.isFinite(expiresMs)) return null;
+  const remainingMs = expiresMs - nowMs;
+  if (remainingMs <= 0) return null;
+  const totalSec = Math.ceil(remainingMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function savePendingCallsign(raw: string): void {
+  if (typeof localStorage === 'undefined') return;
   try {
-    sessionStorage.removeItem(PENDING_GUEST_CLAIM_STORAGE_KEY);
-    sessionStorage.removeItem(LEGACY_PENDING_CLINICAL_STORAGE_KEY);
+    const check = validateCallsign(raw);
+    if (check.ok) {
+      localStorage.setItem(PENDING_CALLSIGN_STORAGE_KEY, check.value);
+    } else {
+      localStorage.removeItem(PENDING_CALLSIGN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadPendingCallsign(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(PENDING_CALLSIGN_STORAGE_KEY);
+    if (!raw) return null;
+    const check = validateCallsign(raw);
+    return check.ok ? check.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingCallsign(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(PENDING_CALLSIGN_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

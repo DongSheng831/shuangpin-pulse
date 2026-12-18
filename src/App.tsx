@@ -17,21 +17,29 @@ import { ProfileModal } from './components/ProfileModal';
 import { ReportCardModal } from './components/ReportCardModal';
 import { SegmentedDock } from './components/SegmentedDock';
 import { SessionReportModal, type CharTiming } from './components/SessionReportModal';
-import { SyncModal } from './components/SyncModal';
+import {
+  SyncModal,
+  type LoginBackupContext,
+  type LoginClaimContext,
+  type LoginContext
+} from './components/SyncModal';
 import { TypingStage, type DiagFeedback, type HintMode } from './components/TypingStage';
 import { WeeklyBoardDrawer } from './components/WeeklyBoardDrawer';
 import {
   BOARD_MIN_ACCURACY,
   buildClinicalPassage,
+  clearPendingCallsign,
   computeIkiTelemetry,
   executePendingGuestClaim,
   fetchLeaderboardProfile,
   finishGuestClinicalSession,
   getCurrentShanghaiWeekKey,
+  loadPendingCallsign,
   savePendingGuestClaim,
   startClinicalSession,
   startGuestClinicalSession,
   submitClinicalSession,
+  upsertLeaderboardCallsign,
   type ClinicalRunSummary,
   type GuestStartResult,
   type GuestVerifyState,
@@ -95,6 +103,7 @@ import {
   getInitialAuthState,
   pullAndMergeArchive,
   pushArchive,
+  saveLastLoginEmail,
   subscribeAuthChange,
   type SyncAuthState
 } from './core/sync/syncService';
@@ -246,6 +255,8 @@ export default function App() {
   const [aiSettingsTab, setAiSettingsTab] = useState<'byok' | 'bridge'>('byok');
   const [aiUnavailableNotice, setAiUnavailableNotice] = useState<string | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [syncLoginContext, setSyncLoginContext] = useState<LoginContext>('default');
+  const [syncClaimContext, setSyncClaimContext] = useState<LoginClaimContext | null>(null);
   const [posterOpen, setPosterOpen] = useState(false);
   const [donateOpen, setDonateOpen] = useState(false);
 
@@ -286,6 +297,8 @@ export default function App() {
   const zenTimerRef = useRef<number | null>(null);
   const archiveRef = useRef<UserArchive>(archive);
   archiveRef.current = archive;
+  const schemeIdRef = useRef<SchemeId>(prefs.schemeId);
+  schemeIdRef.current = prefs.schemeId;
 
   const telemetryRef = useRef<{
     lastKeyTs: number | null;
@@ -363,6 +376,9 @@ export default function App() {
     const syncUser = async (state: SyncAuthState) => {
       setAuthState(state);
       if (state.user) {
+        if (state.user.email) {
+          saveLastLoginEmail(state.user.email);
+        }
         setSyncing(true);
         const [res, lbRes] = await Promise.all([
           pullAndMergeArchive(state.user.id, archiveRef.current),
@@ -373,19 +389,39 @@ export default function App() {
           setArchive(res.archive);
           setLastSyncedAt(Date.now());
         }
+        let activeProfile = lbRes.ok ? lbRes.profile : null;
         if (lbRes.ok) {
-          setLeaderboardProfile(lbRes.profile);
+          setLeaderboardProfile(activeProfile);
         }
         setLeaderboardProfileLoaded(true);
 
+        const pendingCallsign = loadPendingCallsign();
         const claimOutcome = await executePendingGuestClaim({
           lockRef: pendingClinicalSubmittingRef
         });
+
+        if (pendingCallsign) {
+          clearPendingCallsign();
+          if (!activeProfile?.callsign || claimOutcome.outcome === 'claimed') {
+            const upsertRes = await upsertLeaderboardCallsign({
+              userId: state.user.id,
+              callsign: pendingCallsign,
+              schemeId: schemeIdRef.current,
+              showOnBoard: activeProfile?.show_on_board ?? true
+            });
+            if (upsertRes.ok && upsertRes.profile) {
+              activeProfile = upsertRes.profile;
+              setLeaderboardProfile(upsertRes.profile);
+              setBoardRefreshNonce((n) => n + 1);
+            }
+          }
+        }
+
         if (claimOutcome.outcome === 'claimed') {
           setBoardRefreshNonce((n) => n + 1);
           setClinicalSubmitState({ status: 'recorded', eligible: true });
           setGuestVerifyState({ status: 'idle' });
-          if (!lbRes.profile?.callsign) {
+          if (!activeProfile?.callsign) {
             setSyncClaimBanner(
               '本轮 60s 压测成绩已正式认领！请先设置 2–16 字代号，保存后即刻展示于本周稳健榜。'
             );
@@ -393,7 +429,9 @@ export default function App() {
             showToast('本轮 60s 成绩已认领，请设置 2–16 字代号以上榜');
           } else {
             setSyncClaimBanner(null);
-            showToast('登录成功，本轮 60s 压测成绩已正式计入本周稳健榜');
+            showToast(
+              `登录成功，本轮 60s 成绩已以「${activeProfile.callsign}」计入本周稳健榜`
+            );
           }
         } else if (claimOutcome.outcome === 'expired') {
           showToast(
@@ -1507,6 +1545,34 @@ export default function App() {
     return callsign || '匿名诊友';
   }, [authState.user, leaderboardProfile]);
 
+  const syncBackupContext = useMemo<LoginBackupContext>(() => {
+    const sessionCount = archive.sessionLogs.length;
+    const wrongCharCount = Object.values(archive.charMemory).filter(
+      (m) => m.err >= 1
+    ).length;
+    const schemeKeyStats = archive.keyStatsByScheme[scheme.id] || {};
+    let slowKeyCount = 0;
+    for (const st of Object.values(schemeKeyStats)) {
+      if (!st || st.count < 2) continue;
+      const total = st.ok + st.err;
+      const acc = total > 0 ? st.ok / total : 1;
+      const avgMs = st.totalMs / st.count;
+      if (acc < 0.92 || avgMs > 650) {
+        slowKeyCount += 1;
+      }
+    }
+    return { sessionCount, wrongCharCount, slowKeyCount };
+  }, [archive.charMemory, archive.keyStatsByScheme, archive.sessionLogs.length, scheme.id]);
+
+  const openSyncModal = useCallback(
+    (context: LoginContext = 'default', claimCtx: LoginClaimContext | null = null) => {
+      setSyncLoginContext(context);
+      setSyncClaimContext(claimCtx);
+      setSyncOpen(true);
+    },
+    []
+  );
+
   return (
     <div
       className={`magazine-shell ${zenActive ? 'zen-active' : ''} ${
@@ -1535,7 +1601,7 @@ export default function App() {
         onOpenProfile={() => setProfileOpen(true)}
         onOpenMistake={() => setMistakeOpen(true)}
         onOpenWeeklyBoard={() => setWeeklyBoardOpen(true)}
-        onOpenSync={() => setSyncOpen(true)}
+        onOpenSync={() => openSyncModal('default')}
         onOpenDonate={() => setDonateOpen(true)}
       />
 
@@ -1816,7 +1882,7 @@ export default function App() {
         }}
         onOpenSync={() => {
           setProfileOpen(false);
-          setSyncOpen(true);
+          openSyncModal('backup');
         }}
       />
 
@@ -1829,7 +1895,7 @@ export default function App() {
         onImportBackup={handleImportBackup}
         onOpenSync={() => {
           setMemoryOpen(false);
-          setSyncOpen(true);
+          openSyncModal('backup');
         }}
       />
 
@@ -1916,6 +1982,9 @@ export default function App() {
         onImportJson={handleImportBackup}
         onToast={showToast}
         claimBanner={syncClaimBanner}
+        loginContext={syncLoginContext}
+        claimContext={syncClaimContext}
+        backupContext={syncBackupContext}
       />
 
       <ReportCardModal
@@ -1942,12 +2011,17 @@ export default function App() {
         }}
         onOpenSync={() => {
           setClinicalResultOpen(false);
-          setSyncOpen(true);
+          openSyncModal('default');
         }}
-        onClaimAndOpenSync={(claim) => {
+        onClaimAndOpenSync={(claim, predictedRank) => {
           savePendingGuestClaim(claim);
           setClinicalResultOpen(false);
-          setSyncOpen(true);
+          openSyncModal('claim', {
+            wpm: claim.wpm,
+            accuracy: claim.accuracy,
+            predictedRank,
+            claimExpiresAt: claim.claimExpiresAt
+          });
         }}
         onOpenBoard={() => {
           setClinicalResultOpen(false);
@@ -1971,7 +2045,7 @@ export default function App() {
         onStartClinical={() => enterClinicalMode(true)}
         onOpenSync={() => {
           setWeeklyBoardOpen(false);
-          setSyncOpen(true);
+          openSyncModal('default');
         }}
         onClose={() => setWeeklyBoardOpen(false)}
         onToast={showToast}

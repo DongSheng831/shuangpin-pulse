@@ -1,14 +1,10 @@
-const CACHE_NAME = 'shuangpin-tts-v1';
-const EDGE_TTS_TIMEOUT_MS = 900;
+const CANCEL_SETTLE_MS = 30;
+const REPEAT_GAP_MS = 280;
+const PASS_FALLBACK_MS = 1100;
 
-const MICROSOFT_FEMALE_PRIORITY: Array<{ pattern: RegExp; score: number }> = [
-  { pattern: /Microsoft\s+Xiaoxiao/i, score: 400 },
-  { pattern: /Microsoft\s+Xiaoyi/i, score: 380 },
-  { pattern: /Microsoft\s+Yaoyao/i, score: 360 },
-  { pattern: /Microsoft\s+Huihui/i, score: 340 }
-];
-
-const LOCAL_FEMALE_BONUS_REGEX = /(Tingting|Ting-Ting|Natural|Neural)/i;
+const NATURAL_TAG_REGEX = /(Natural|Online|Neural)/i;
+const ENHANCED_TAG_REGEX = /(Enhanced|Premium)/i;
+const LOCAL_FEMALE_BONUS_REGEX = /(Tingting|Ting-Ting|Meijia|Sinji|Natural|Neural)/i;
 const MALE_VOICE_REGEX = /(Kangkang|Yunxi|Yunyang|Yunjian)/i;
 
 export type VoiceCandidate = Pick<
@@ -16,16 +12,34 @@ export type VoiceCandidate = Pick<
   'name' | 'lang' | 'localService'
 >;
 
+export function isSpeechSynthesisSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof window.speechSynthesis !== 'undefined' &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
 export function isGoogleVoice(v: Pick<SpeechSynthesisVoice, 'name'>): boolean {
   return /google/i.test(v.name || '');
 }
 
+export function isMicrosoftNaturalVoice(v: VoiceCandidate | null): boolean {
+  if (!v || isGoogleVoice(v)) return false;
+  const name = v.name || '';
+  if (/(Xiaoxiao|Xiaoyi)/i.test(name) && NATURAL_TAG_REGEX.test(name)) {
+    return true;
+  }
+  return /Microsoft/i.test(name) && NATURAL_TAG_REGEX.test(name);
+}
+
 /**
- * Scores a browser SpeechSynthesisVoice for Mainland China zero-proxy reliability:
- * 1. Hard-blocks all Google online voices (unreachable without proxy in Mainland China).
- * 2. Priority 1: Microsoft Chinese female voices (Xiaoxiao > Xiaoyi > Yaoyao > Huihui).
- * 3. Priority 2: Device-local (localService === true) zh-CN voices (macOS Tingting, iOS, Android).
- * 4. Fallback: Device-local (localService === true) any zh* voice.
+ * Scores a browser SpeechSynthesisVoice for Mainland China zero-proxy naturalness:
+ * 1. Hard-blocks all Google voices (unreachable without proxy in Mainland China).
+ * 2. Tier 1: Microsoft Xiaoxiao / Xiaoyi Natural/Online neural female voices.
+ * 3. Tier 2: Apple / mobile high-quality natural female voices (Tingting, Meijia, Sinji, Enhanced/Premium zh-CN).
+ * 4. Tier 3: Windows local female voices (Yaoyao, Huihui) & local zh-CN / zh* fallback.
  */
 export function scoreZhVoice(
   v: VoiceCandidate
@@ -36,26 +50,59 @@ export function scoreZhVoice(
 
   const name = v.name || '';
   const lang = v.lang || '';
-  const isNeural = /(Natural|Online|Neural|Xiaoxiao|Xiaoyi)/i.test(name);
+  const isZhCn = /^zh[-_]CN/i.test(lang);
+  const isZhAny = /^zh/i.test(lang);
+  const hasNaturalTag = NATURAL_TAG_REGEX.test(name);
+  const hasEnhancedTag = ENHANCED_TAG_REGEX.test(name);
 
-  for (const entry of MICROSOFT_FEMALE_PRIORITY) {
-    if (entry.pattern.test(name)) {
-      return { score: entry.score, isNeural };
-    }
+  // Tier 1: Microsoft Xiaoxiao / Xiaoyi Natural Online female
+  if (/Xiaoxiao/i.test(name)) {
+    return { score: hasNaturalTag ? 500 : 450, isNeural: true };
+  }
+  if (/Xiaoyi/i.test(name)) {
+    return { score: hasNaturalTag ? 480 : 440, isNeural: true };
+  }
+  if (/Microsoft/i.test(name) && hasNaturalTag && isZhAny) {
+    const malePenalty = MALE_VOICE_REGEX.test(name) ? -80 : 0;
+    return { score: 420 + malePenalty, isNeural: true };
+  }
+
+  // Tier 2: Apple / mobile natural female voices
+  if (/(Tingting|Ting-Ting)/i.test(name)) {
+    let score = 360;
+    if (hasEnhancedTag) score += 20;
+    if (isZhCn) score += 10;
+    return { score, isNeural: false };
+  }
+  if (/(Meijia|Sinji)/i.test(name)) {
+    let score = 330;
+    if (hasEnhancedTag) score += 20;
+    return { score, isNeural: false };
+  }
+  if (isZhCn && hasEnhancedTag && !MALE_VOICE_REGEX.test(name)) {
+    return { score: 320, isNeural: false };
+  }
+
+  // Tier 3: Windows local female & system local fallback
+  if (/Microsoft\s+Yaoyao/i.test(name)) {
+    return { score: 260, isNeural: false };
+  }
+  if (/Microsoft\s+Huihui/i.test(name)) {
+    return { score: 240, isNeural: false };
   }
 
   if (v.localService === true) {
-    if (/^zh[-_]CN/i.test(lang)) {
+    if (isZhCn) {
       let score = 200;
-      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 30;
+      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 15;
       if (MALE_VOICE_REGEX.test(name)) score -= 30;
-      return { score, isNeural };
+      return { score, isNeural: false };
     }
-    if (/zh/i.test(lang)) {
+    if (isZhAny) {
       let score = 100;
-      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 20;
+      if (LOCAL_FEMALE_BONUS_REGEX.test(name)) score += 15;
       if (MALE_VOICE_REGEX.test(name)) score -= 30;
-      return { score, isNeural };
+      return { score, isNeural: false };
     }
   }
 
@@ -74,227 +121,188 @@ export function selectBestDomesticZhVoice<T extends VoiceCandidate>(
   return candidates[0]?.voice || null;
 }
 
-/**
- * Strictly validates that an HTTP response from /api/tts is real audio/
- * and not an SPA HTML fallback (e.g. vite preview returning 200 text/html).
- */
-export function isValidAudioResponse(
-  resp: Pick<Response, 'ok' | 'headers'>,
-  blobSize: number
-): boolean {
-  if (!resp.ok) return false;
-  const ct = (resp.headers.get('content-type') || '').toLowerCase();
-  return ct.includes('audio/') && blobSize > 128;
+export function getVoiceSpeechParams(
+  voice: VoiceCandidate | null,
+  slowMode = false
+): { rate: number; pitch: number } {
+  if (isMicrosoftNaturalVoice(voice)) {
+    return {
+      rate: slowMode ? 0.72 : 0.96,
+      pitch: 1.02
+    };
+  }
+  return {
+    rate: slowMode ? 0.72 : 0.92,
+    pitch: 1.05
+  };
 }
 
 class TeacherAudioEngine {
-  public rate = 0.9;
+  public slowMode = false;
   private zhVoice: SpeechSynthesisVoice | null = null;
-  private audioUrlCache = new Map<string, string>();
-  private activeAudio: HTMLAudioElement | null = null;
-  private activeAbort: AbortController | null = null;
-  private edgeTtsAvailable: boolean | null = null;
-  private playSeq = 0;
+  private speechSessionId = 0;
+  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private unlocked = false;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      this.loadVoice();
-      window.speechSynthesis.onvoiceschanged = () => this.loadVoice();
+    if (!isSpeechSynthesisSupported()) return;
+    this.loadVoice();
+    try {
+      const synth = window.speechSynthesis;
+      if (typeof synth.addEventListener === 'function') {
+        synth.addEventListener('voiceschanged', () => this.loadVoice());
+      } else {
+        synth.onvoiceschanged = () => this.loadVoice();
+      }
+    } catch {
+      // Ignore voiceschanged listener errors on restricted WebViews
     }
+  }
+
+  public get rate(): number {
+    return getVoiceSpeechParams(this.zhVoice, this.slowMode).rate;
+  }
+
+  public set rate(value: number) {
+    this.slowMode = value < 0.8;
+  }
+
+  public setSlowMode(slow: boolean): void {
+    this.slowMode = slow;
   }
 
   public loadVoice(): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const raw = window.speechSynthesis.getVoices() || [];
-    this.zhVoice = selectBestDomesticZhVoice(raw);
+    if (!isSpeechSynthesisSupported()) return;
+    try {
+      const raw = window.speechSynthesis.getVoices() || [];
+      this.zhVoice = selectBestDomesticZhVoice(raw);
+    } catch {
+      // Ignore getVoices errors
+    }
+  }
+
+  /**
+   * Synchronously unlocks iOS Safari / WeChat WebView speech synthesis
+   * inside the first pointerdown / touchstart gesture.
+   */
+  public unlock(): void {
+    if (this.unlocked || !isSpeechSynthesisSupported()) return;
+    try {
+      const u = new SpeechSynthesisUtterance('');
+      u.lang = 'zh-CN';
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+      this.unlocked = true;
+      this.loadVoice();
+    } catch {
+      // Silently ignore on unsupported kernels
+    }
+  }
+
+  private scheduleTimer(fn: () => void, delayMs: number): ReturnType<typeof setTimeout> {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, delayMs);
+    this.timers.add(id);
+    return id;
+  }
+
+  private clearAllTimers(): void {
+    for (const id of this.timers) {
+      clearTimeout(id);
+    }
+    this.timers.clear();
   }
 
   public stop(): void {
-    this.playSeq += 1;
-    if (this.activeAbort) {
-      try {
-        this.activeAbort.abort();
-      } catch {
-        // Ignore abort errors
-      }
-      this.activeAbort = null;
-    }
-    if (this.activeAudio) {
-      try {
-        this.activeAudio.pause();
-        this.activeAudio.currentTime = 0;
-      } catch {
-        // Ignore audio stop errors
-      }
-      this.activeAudio = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore speech synthesis cancel errors
-      }
+    this.speechSessionId += 1;
+    this.clearAllTimers();
+    if (!isSpeechSynthesisSupported()) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore speech synthesis cancel errors
     }
   }
 
-  private speakViaWebSpeech(text: string): void {
-    if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  private buildUtterance(text: string): SpeechSynthesisUtterance {
     if (!this.zhVoice) {
       this.loadVoice();
     }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    const params = getVoiceSpeechParams(this.zhVoice, this.slowMode);
+    u.rate = params.rate;
+    u.pitch = params.pitch;
+    if (this.zhVoice && !isGoogleVoice(this.zhVoice)) {
+      u.voice = this.zhVoice;
+    }
+    return u;
+  }
+
+  private safeSpeak(utterance: SpeechSynthesisUtterance): void {
+    if (!isSpeechSynthesisSupported()) return;
     try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN';
-      u.rate = this.rate;
-      u.pitch = 1.02;
-      if (this.zhVoice && !isGoogleVoice(this.zhVoice)) {
-        u.voice = this.zhVoice;
+      if (typeof window.speechSynthesis.resume === 'function') {
+        window.speechSynthesis.resume();
       }
-      window.speechSynthesis.speak(u);
+      window.speechSynthesis.speak(utterance);
     } catch {
-      // Ignore speech synthesis errors
+      // Silently skip on restricted browsers
     }
   }
 
-  private playObjectUrl(
-    url: string,
-    text: string,
-    cacheKey: string,
-    seq: number
-  ): boolean {
-    if (seq !== this.playSeq) return false;
-    try {
-      const audio = new Audio(url);
-      this.activeAudio = audio;
-      void audio.play().catch(() => {
-        this.audioUrlCache.delete(cacheKey);
-        if (seq === this.playSeq) {
-          this.speakViaWebSpeech(text);
-        }
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private async playViaEdgeTts(text: string, seq: number): Promise<void> {
-    const endpointUrl = `/api/tts?text=${encodeURIComponent(text)}&rate=${this.rate}`;
-    const cacheKey = `${this.rate}::${text}`;
-
-    // 1. Memory cache (0ms)
-    const memUrl = this.audioUrlCache.get(cacheKey);
-    if (memUrl) {
-      if (this.playObjectUrl(memUrl, text, cacheKey, seq)) return;
-    }
-
-    // 2. Browser Cache API (persistent across reloads)
-    if (typeof caches !== 'undefined') {
-      try {
-        const cache = await caches.open(CACHE_NAME);
-        const cachedResp = await cache.match(endpointUrl);
-        if (cachedResp && seq === this.playSeq) {
-          const blob = await cachedResp.blob();
-          if (isValidAudioResponse(cachedResp, blob.size)) {
-            const objUrl = URL.createObjectURL(blob);
-            this.rememberObjectUrl(cacheKey, objUrl);
-            if (this.playObjectUrl(objUrl, text, cacheKey, seq)) return;
-          } else {
-            void cache.delete(endpointUrl);
-          }
-        }
-      } catch {
-        // Ignore Cache API errors
-      }
-    }
-
-    if (seq !== this.playSeq) return;
-
-    // 3. Edge TTS network fetch with strict <1s timeout & audio/ content-type check
-    const controller = new AbortController();
-    this.activeAbort = controller;
-    let timedOut = false;
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, EDGE_TTS_TIMEOUT_MS);
-
-    try {
-      const resp = await fetch(endpointUrl, { signal: controller.signal });
-      const ct = (resp.headers.get('content-type') || '').toLowerCase();
-      if (resp.status === 204 || !resp.ok || !ct.includes('audio/')) {
-        this.edgeTtsAvailable = false;
-        if (seq === this.playSeq) this.speakViaWebSpeech(text);
-        return;
-      }
-
-      const cloned = resp.clone();
-      const blob = await resp.blob();
-      if (!isValidAudioResponse(resp, blob.size)) {
-        this.edgeTtsAvailable = false;
-        if (seq === this.playSeq) this.speakViaWebSpeech(text);
-        return;
-      }
-
-      this.edgeTtsAvailable = true;
-      if (typeof caches !== 'undefined') {
-        void caches
-          .open(CACHE_NAME)
-          .then((c) => c.put(endpointUrl, cloned))
-          .catch(() => {});
-      }
-
-      const objUrl = URL.createObjectURL(blob);
-      this.rememberObjectUrl(cacheKey, objUrl);
-      if (seq === this.playSeq) {
-        this.playObjectUrl(objUrl, text, cacheKey, seq);
-      }
-    } catch {
-      // If request timed out or failed (not cancelled by user typing next char), disable edge TTS
-      if (timedOut || seq === this.playSeq) {
-        this.edgeTtsAvailable = false;
-        if (seq === this.playSeq) {
-          this.speakViaWebSpeech(text);
-        }
-      }
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (this.activeAbort === controller) {
-        this.activeAbort = null;
-      }
-    }
-  }
-
-  private rememberObjectUrl(key: string, url: string): void {
-    if (this.audioUrlCache.size >= 80) {
-      const oldest = this.audioUrlCache.keys().next().value;
-      if (oldest) {
-        const oldUrl = this.audioUrlCache.get(oldest);
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
-        this.audioUrlCache.delete(oldest);
-      }
-    }
-    this.audioUrlCache.set(key, url);
-  }
-
-  /** Zero-latency unified primary-school teacher zh-CN pronunciation (reads twice). */
+  /**
+   * Natural two-pass teacher pronunciation with a 280ms pause between passes,
+   * 30ms post-cancel anti-clip buffer, and speechSessionId interruption guard.
+   */
   public speakTwiceImmediate(char: string): void {
-    if (!char || typeof window === 'undefined') return;
+    if (!char || !isSpeechSynthesisSupported()) return;
     this.stop();
-    const seq = this.playSeq;
-    const text = `${char}，${char}`;
+    const sessionId = this.speechSessionId;
 
-    if (this.edgeTtsAvailable === false) {
-      this.speakViaWebSpeech(text);
-      return;
-    }
+    this.scheduleTimer(() => {
+      if (sessionId !== this.speechSessionId) return;
+      try {
+        const u1 = this.buildUtterance(char);
+        let secondScheduled = false;
+        let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
-    void this.playViaEdgeTts(text, seq).catch(() => {
-      this.edgeTtsAvailable = false;
-      if (seq === this.playSeq) {
-        this.speakViaWebSpeech(text);
+        const scheduleSecondPass = () => {
+          if (secondScheduled || sessionId !== this.speechSessionId) return;
+          secondScheduled = true;
+          if (fallbackTimer !== null) {
+            clearTimeout(fallbackTimer);
+            this.timers.delete(fallbackTimer);
+            fallbackTimer = null;
+          }
+          this.scheduleTimer(() => {
+            if (sessionId !== this.speechSessionId) return;
+            try {
+              const u2 = this.buildUtterance(char);
+              this.safeSpeak(u2);
+            } catch {
+              // Ignore utterance construction errors
+            }
+          }, REPEAT_GAP_MS);
+        };
+
+        u1.onend = () => scheduleSecondPass();
+        u1.onerror = () => {
+          if (fallbackTimer !== null) {
+            clearTimeout(fallbackTimer);
+            this.timers.delete(fallbackTimer);
+            fallbackTimer = null;
+          }
+        };
+
+        fallbackTimer = this.scheduleTimer(scheduleSecondPass, PASS_FALLBACK_MS);
+        this.safeSpeak(u1);
+      } catch {
+        // Silently ignore unsupported browser speech errors
       }
-    });
+    }, CANCEL_SETTLE_MS);
   }
 }
 

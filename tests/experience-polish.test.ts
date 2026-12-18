@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getVoiceSpeechParams,
   isGoogleVoice,
-  isValidAudioResponse,
+  isMicrosoftNaturalVoice,
+  isSpeechSynthesisSupported,
   scoreZhVoice,
-  selectBestDomesticZhVoice
+  selectBestDomesticZhVoice,
+  teacherAudio
 } from '../src/core/audio/speechEngine';
 import {
   buildDiagnosticPersona,
@@ -13,16 +16,31 @@ import { createDefaultArchive } from '../src/core/memory/db';
 import { getScheme } from '../src/core/schemes/registry';
 
 describe('Milestone 2.5 Experience Polish', () => {
-  it('hard-blocks Google online voices and prioritizes Microsoft female / local zh-CN voices', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('hard-blocks Google voices and prioritizes Microsoft Natural > Apple Tingting > local zh-CN voices', () => {
     const google = {
       name: 'Google 普通话（中国大陆）',
       lang: 'zh-CN',
       localService: false
     };
-    const xiaoxiao = {
+    const xiaoxiaoNatural = {
       name: 'Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)',
       lang: 'zh-CN',
       localService: false
+    };
+    const xiaoyiNatural = {
+      name: 'Microsoft Xiaoyi Online (Natural) - Chinese (Mainland)',
+      lang: 'zh-CN',
+      localService: false
+    };
+    const yaoyao = {
+      name: 'Microsoft Yaoyao - Chinese (Simplified, PRC)',
+      lang: 'zh-CN',
+      localService: true
     };
     const huihui = {
       name: 'Microsoft Huihui - Chinese (Simplified, PRC)',
@@ -44,38 +62,117 @@ describe('Milestone 2.5 Experience Polish', () => {
     expect(scoreZhVoice(google).score).toBe(-1);
     expect(selectBestDomesticZhVoice([google])).toBeNull();
 
-    // Priority 1: Microsoft female voices beat Google and local voices
-    expect(selectBestDomesticZhVoice([google, tingting, huihui, xiaoxiao])).toEqual(
-      xiaoxiao
-    );
+    // Tier 1: Microsoft Xiaoxiao Natural beats Xiaoyi, Tingting, Yaoyao, Huihui, Google
+    expect(
+      selectBestDomesticZhVoice([google, tingting, huihui, yaoyao, xiaoyiNatural, xiaoxiaoNatural])
+    ).toEqual(xiaoxiaoNatural);
 
-    // Priority 2: Local zh-CN voice (macOS Tingting) selected when no Microsoft voice exists
-    expect(selectBestDomesticZhVoice([google, zhTwLocal, tingting])).toEqual(
+    // Tier 2: Apple Tingting beats Windows local Yaoyao / Huihui
+    expect(selectBestDomesticZhVoice([google, huihui, yaoyao, tingting])).toEqual(
       tingting
     );
 
-    // Fallback: Local zh* voice selected over Google
+    // Tier 3: Windows Yaoyao beats Huihui; Meijia serves as zh-TW fallback
+    expect(selectBestDomesticZhVoice([google, huihui, yaoyao])).toEqual(yaoyao);
     expect(selectBestDomesticZhVoice([google, zhTwLocal])).toEqual(zhTwLocal);
+
+    // Prosody tuning by voice type
+    expect(isMicrosoftNaturalVoice(xiaoxiaoNatural)).toBe(true);
+    expect(getVoiceSpeechParams(xiaoxiaoNatural)).toEqual({
+      rate: 0.96,
+      pitch: 1.02
+    });
+    expect(getVoiceSpeechParams(huihui)).toEqual({
+      rate: 0.92,
+      pitch: 1.05
+    });
+    expect(getVoiceSpeechParams(huihui, true)).toEqual({
+      rate: 0.72,
+      pitch: 1.05
+    });
   });
 
-  it('rejects SPA text/html or tiny blobs in isValidAudioResponse to guarantee local voice fallback', () => {
-    const htmlResp = new Response('<html></html>', {
-      status: 200,
-      headers: { 'Content-Type': 'text/html' }
-    });
-    expect(isValidAudioResponse(htmlResp, 512)).toBe(false);
+  it('speaks twice with 30ms post-cancel buffer, 280ms gap, and session cancellation', () => {
+    vi.useFakeTimers();
+    const spoken: Array<{ text: string; rate: number; pitch: number; volume?: number; onend?: (() => void) | null }> = [];
+    const cancelSpy = vi.fn();
+    const resumeSpy = vi.fn();
 
-    const tinyAudioResp = new Response('', {
-      status: 200,
-      headers: { 'Content-Type': 'audio/mpeg' }
-    });
-    expect(isValidAudioResponse(tinyAudioResp, 32)).toBe(false);
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
 
-    const validAudioResp = new Response('', {
-      status: 200,
-      headers: { 'Content-Type': 'audio/mpeg' }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    vi.stubGlobal('window', {
+      speechSynthesis: {
+        getVoices: () => [
+          {
+            name: 'Microsoft Xiaoxiao Online (Natural)',
+            lang: 'zh-CN',
+            localService: false
+          }
+        ],
+        speak: (u: MockUtterance) => {
+          spoken.push(u);
+        },
+        cancel: cancelSpy,
+        resume: resumeSpy
+      }
     });
-    expect(isValidAudioResponse(validAudioResp, 2048)).toBe(true);
+
+    teacherAudio.loadVoice();
+    teacherAudio.unlock();
+    expect(spoken.length).toBe(1);
+    expect(spoken[0].volume).toBe(0);
+
+    spoken.length = 0;
+    teacherAudio.speakTwiceImmediate('旧');
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(spoken.length).toBe(0);
+
+    // 30ms anti-clip buffer -> pass 1
+    vi.advanceTimersByTime(30);
+    expect(spoken.length).toBe(1);
+    expect(spoken[0].text).toBe('旧');
+    expect(spoken[0].rate).toBe(0.96);
+    expect(spoken[0].pitch).toBe(1.02);
+
+    // Trigger onend -> 280ms natural pause -> pass 2
+    spoken[0].onend?.();
+    vi.advanceTimersByTime(279);
+    expect(spoken.length).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(spoken.length).toBe(2);
+    expect(spoken[1].text).toBe('旧');
+
+    // Interrupting mid-gap cancels pending pass 2 cleanly
+    spoken.length = 0;
+    teacherAudio.speakTwiceImmediate('新');
+    vi.advanceTimersByTime(30);
+    expect(spoken.length).toBe(1);
+    spoken[0].onend?.();
+    vi.advanceTimersByTime(100);
+    teacherAudio.stop();
+    vi.advanceTimersByTime(300);
+    expect(spoken.length).toBe(1);
+  });
+
+  it('degrades silently when speechSynthesis is unavailable (Android WebView / WeChat fallback)', () => {
+    vi.stubGlobal('window', {});
+    expect(isSpeechSynthesisSupported()).toBe(false);
+    expect(() => teacherAudio.unlock()).not.toThrow();
+    expect(() => teacherAudio.speakTwiceImmediate('安')).not.toThrow();
+    expect(() => teacherAudio.stop()).not.toThrow();
   });
 
   it('generates 2-line pop-magazine headlines, encouragement quotes, and 3D keycap highlight', () => {

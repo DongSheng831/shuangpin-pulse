@@ -53,7 +53,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   const toggleSpeed = () => {
     const nextSlow = !slowMode;
     setSlowMode(nextSlow);
-    teacherAudio.rate = nextSlow ? 0.72 : 0.9;
+    teacherAudio.setSlowMode(nextSlow);
   };
 
   const section =

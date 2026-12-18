@@ -1024,6 +1024,7 @@ export default function App() {
   }, []);
 
   const replayVoice = useCallback(() => {
+    teacherAudio.unlock();
     const currentTok = tokens[cursorIdx];
     const ch =
       lastWrongCharRef.current ||
@@ -1336,6 +1337,28 @@ export default function App() {
   useEffect(() => {
     void preloadSoundPack(prefs.soundMode);
   }, [prefs.soundMode]);
+
+  // Synchronously unlock Web Audio + Web Speech on first pointerdown / touchstart (iOS Safari & WeChat)
+  useEffect(() => {
+    const handleFirstGesture = () => {
+      unlockAudioContext();
+      teacherAudio.unlock();
+      window.removeEventListener('pointerdown', handleFirstGesture, true);
+      window.removeEventListener('touchstart', handleFirstGesture, true);
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, {
+      capture: true,
+      passive: true
+    });
+    window.addEventListener('touchstart', handleFirstGesture, {
+      capture: true,
+      passive: true
+    });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture, true);
+      window.removeEventListener('touchstart', handleFirstGesture, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1754,7 +1777,10 @@ export default function App() {
         onMobileKey={handleMobileKey}
         onMobileBackspace={handleMobileBackspace}
         onMobileImeWarning={handleMobileImeWarning}
-        onStageTapUnlockAudio={unlockAudioContext}
+        onStageTapUnlockAudio={() => {
+          unlockAudioContext();
+          teacherAudio.unlock();
+        }}
         viewportResizeNonce={viewportResizeNonce}
       />
 

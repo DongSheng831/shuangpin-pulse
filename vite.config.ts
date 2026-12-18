@@ -1,30 +1,9 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-function devTtsFallbackPlugin(): Plugin {
-  return {
-    name: 'dev-tts-fallback',
-    configureServer(server) {
-      server.middlewares.use('/api/tts', (_req, res) => {
-        res.statusCode = 204;
-        res.setHeader('Cache-Control', 'no-store');
-        res.end();
-      });
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use('/api/tts', (_req, res) => {
-        res.statusCode = 204;
-        res.setHeader('Cache-Control', 'no-store');
-        res.end();
-      });
-    }
-  };
-}
-
 export default defineConfig({
   plugins: [
-    devTtsFallbackPlugin(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

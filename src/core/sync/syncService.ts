@@ -18,7 +18,36 @@ export const EMAIL_SUFFIX_OPTIONS = [
   '@icloud.com'
 ] as const;
 
+export const SMART_EMAIL_DOMAINS = [
+  '@qq.com',
+  '@163.com',
+  '@gmail.com',
+  '@outlook.com'
+] as const;
+
 const LAST_EMAIL_STORAGE_KEY = 'shuangpin_last_email';
+
+export function getSmartEmailSuggestions(rawInput: string, limit = 3): string[] {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return [];
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx < 0) {
+    return SMART_EMAIL_DOMAINS.slice(0, limit);
+  }
+  const local = trimmed.slice(0, atIdx).trim();
+  const domainPart = trimmed.slice(atIdx + 1).trim().toLowerCase();
+  if (!local) return [];
+  if (
+    SMART_EMAIL_DOMAINS.some((d) => d.slice(1) === domainPart) ||
+    /^[^.\s]+\.[^.\s]{2,}$/.test(domainPart)
+  ) {
+    return [];
+  }
+  return SMART_EMAIL_DOMAINS.filter((d) => d.slice(1).startsWith(domainPart)).slice(
+    0,
+    limit
+  );
+}
 
 export function applyEmailSuffix(currentInput: string, suffix: string): string {
   const trimmed = currentInput.trim();

@@ -24,6 +24,7 @@ import { parseTextToTokens } from '../src/core/pinyin/encoder';
 import { getScheme } from '../src/core/schemes/registry';
 import {
   applyEmailSuffix,
+  getSmartEmailSuggestions,
   loadLastLoginEmail,
   maskEmail,
   saveLastLoginEmail
@@ -222,6 +223,26 @@ describe('Guest 60s Claim Token & Expiration Flow', () => {
     expect(loadLastLoginEmail()).toBe('');
     saveLastLoginEmail('  alice@qq.com  ');
     expect(loadLastLoginEmail()).toBe('alice@qq.com');
+  });
+
+  it('shows smart email suffix suggestions only while domain is incomplete', () => {
+    expect(getSmartEmailSuggestions('')).toEqual([]);
+    expect(getSmartEmailSuggestions('   ')).toEqual([]);
+    expect(getSmartEmailSuggestions('alice')).toEqual([
+      '@qq.com',
+      '@163.com',
+      '@gmail.com'
+    ]);
+    expect(getSmartEmailSuggestions('alice@')).toEqual([
+      '@qq.com',
+      '@163.com',
+      '@gmail.com'
+    ]);
+    expect(getSmartEmailSuggestions('alice@g')).toEqual(['@gmail.com']);
+    expect(getSmartEmailSuggestions('alice@o')).toEqual(['@outlook.com']);
+    expect(getSmartEmailSuggestions('alice@qq.com')).toEqual([]);
+    expect(getSmartEmailSuggestions('alice@company.cn')).toEqual([]);
+    expect(getSmartEmailSuggestions('@qq')).toEqual([]);
   });
 
   it('evaluates 15-minute claim expiration accurately', () => {

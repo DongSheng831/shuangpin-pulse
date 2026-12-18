@@ -19,7 +19,6 @@ import { SegmentedDock } from './components/SegmentedDock';
 import { SessionReportModal, type CharTiming } from './components/SessionReportModal';
 import {
   SyncModal,
-  type LoginBackupContext,
   type LoginClaimContext,
   type LoginContext
 } from './components/SyncModal';
@@ -1545,25 +1544,6 @@ export default function App() {
     return callsign || '匿名诊友';
   }, [authState.user, leaderboardProfile]);
 
-  const syncBackupContext = useMemo<LoginBackupContext>(() => {
-    const sessionCount = archive.sessionLogs.length;
-    const wrongCharCount = Object.values(archive.charMemory).filter(
-      (m) => m.err >= 1
-    ).length;
-    const schemeKeyStats = archive.keyStatsByScheme[scheme.id] || {};
-    let slowKeyCount = 0;
-    for (const st of Object.values(schemeKeyStats)) {
-      if (!st || st.count < 2) continue;
-      const total = st.ok + st.err;
-      const acc = total > 0 ? st.ok / total : 1;
-      const avgMs = st.totalMs / st.count;
-      if (acc < 0.92 || avgMs > 650) {
-        slowKeyCount += 1;
-      }
-    }
-    return { sessionCount, wrongCharCount, slowKeyCount };
-  }, [archive.charMemory, archive.keyStatsByScheme, archive.sessionLogs.length, scheme.id]);
-
   const openSyncModal = useCallback(
     (context: LoginContext = 'default', claimCtx: LoginClaimContext | null = null) => {
       setSyncLoginContext(context);
@@ -1978,13 +1958,15 @@ export default function App() {
           setSyncClaimBanner(null);
         }}
         onManualSync={() => void handleManualSync()}
-        onExportJson={handleExportBackup}
-        onImportJson={handleImportBackup}
+        onOpenBoard={() => {
+          setSyncOpen(false);
+          setSyncClaimBanner(null);
+          setWeeklyBoardOpen(true);
+        }}
         onToast={showToast}
         claimBanner={syncClaimBanner}
         loginContext={syncLoginContext}
         claimContext={syncClaimContext}
-        backupContext={syncBackupContext}
       />
 
       <ReportCardModal

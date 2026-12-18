@@ -1,9 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  clearPendingCallsign,
-  formatClaimRemaining,
-  loadPendingCallsign,
-  savePendingCallsign,
+  isGuestClaimExpired,
   upsertLeaderboardCallsign,
   validateCallsign,
   type LeaderboardProfile
@@ -11,8 +8,7 @@ import {
 import type { SchemeId } from '../core/schemes/types';
 import {
   applyEmailSuffix,
-  deleteCloudArchive,
-  EMAIL_SUFFIX_OPTIONS,
+  getSmartEmailSuggestions,
   loadLastLoginEmail,
   maskEmail,
   saveLastLoginEmail,
@@ -31,12 +27,6 @@ export interface LoginClaimContext {
   claimExpiresAt: string;
 }
 
-export interface LoginBackupContext {
-  sessionCount: number;
-  wrongCharCount: number;
-  slowKeyCount: number;
-}
-
 interface SyncModalProps {
   open: boolean;
   authState: SyncAuthState;
@@ -48,14 +38,14 @@ interface SyncModalProps {
   lastSyncedAt: number | null;
   onClose: () => void;
   onManualSync: () => void;
-  onExportJson: () => void;
-  onImportJson: (jsonStr: string) => void;
+  onOpenBoard?: () => void;
   onToast: (msg: string) => void;
   claimBanner?: string | null;
   loginContext?: LoginContext;
   claimContext?: LoginClaimContext | null;
-  backupContext?: LoginBackupContext | null;
 }
+
+type AuthStep = 'email' | 'otp' | 'nickname';
 
 const PREVIEW_MODE_NOTICE =
   '当前为本地预览模式，部署配置 Supabase 后自动激活';
@@ -71,32 +61,43 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   lastSyncedAt,
   onClose,
   onManualSync,
-  onExportJson,
-  onImportJson,
+  onOpenBoard,
   onToast,
   claimBanner,
   loginContext = 'default',
-  claimContext = null,
-  backupContext = null
+  claimContext = null
 }) => {
+  const [step, setStep] = useState<AuthStep>('email');
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [sentEmail, setSentEmail] = useState('');
   const [countdown, setCountdown] = useState(0);
+  const [showSpamHint, setShowSpamHint] = useState(false);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
-  const [deletingCloud, setDeletingCloud] = useState(false);
+
   const [callsignInput, setCallsignInput] = useState('');
   const [savingCallsign, setSavingCallsign] = useState(false);
   const [callsignError, setCallsignError] = useState('');
-  const [preCallsign, setPreCallsign] = useState('');
-  const [preCallsignError, setPreCallsignError] = useState('');
-  const [remainingLabel, setRemainingLabel] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
-  const emailInputRef = useRef<HTMLInputElement | null>(null);
 
+  const justVerifiedRef = useRef(false);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const otpInputRef = useRef<HTMLInputElement | null>(null);
+  const callsignInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isActiveClaim = Boolean(
+    loginContext === 'claim' &&
+      claimContext &&
+      !isGuestClaimExpired(claimContext.claimExpiresAt)
+  );
+  const isClaimFlow = isActiveClaim || Boolean(claimBanner);
+
+  const suggestions = useMemo(
+    () => getSmartEmailSuggestions(email, 3),
+    [email]
+  );
+
+  // Resend cooldown timer
   useEffect(() => {
     if (countdown <= 0) return;
     const timer = window.setInterval(() => {
@@ -105,45 +106,79 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     return () => window.clearInterval(timer);
   }, [countdown]);
 
+  // 15s delayed spam-folder hint in Step 2
   useEffect(() => {
-    if (!open) {
-      setConfirmDeleteCloud(false);
-      setCallsignError('');
-      setPreCallsignError('');
-    } else {
-      setCallsignInput(leaderboardProfile?.callsign || '');
-      if (!authState.user) {
-        const lastEmail = loadLastLoginEmail();
-        if (lastEmail) {
-          setEmail((prev) => (prev.trim() ? prev : lastEmail));
-        }
-        setPreCallsign(loadPendingCallsign() || '');
-        setPreCallsignError('');
-      }
-    }
-  }, [open, leaderboardProfile?.callsign, authState.user]);
-
-  useEffect(() => {
-    if (
-      !open ||
-      authState.user ||
-      loginContext !== 'claim' ||
-      !claimContext?.claimExpiresAt
-    ) {
-      setRemainingLabel(null);
+    if (!open || step !== 'otp' || authState.user) {
+      setShowSpamHint(false);
       return;
     }
-    const updateRemaining = () => {
-      setRemainingLabel(formatClaimRemaining(claimContext.claimExpiresAt));
-    };
-    updateRemaining();
-    const timer = window.setInterval(updateRemaining, 1000);
-    return () => window.clearInterval(timer);
-  }, [open, authState.user, loginContext, claimContext?.claimExpiresAt]);
+    setShowSpamHint(false);
+    const timer = window.setTimeout(() => {
+      setShowSpamHint(true);
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [open, step, authState.user]);
+
+  // Reset / prefill when modal opens
+  useEffect(() => {
+    if (!open) {
+      setCallsignError('');
+      setShowSpamHint(false);
+      justVerifiedRef.current = false;
+      return;
+    }
+
+    if (!authState.user) {
+      setStep('email');
+      setOtpCode('');
+      justVerifiedRef.current = false;
+      const lastEmail = loadLastLoginEmail();
+      if (lastEmail) {
+        setEmail((prev) => (prev.trim() ? prev : lastEmail));
+      }
+      window.setTimeout(() => emailInputRef.current?.focus(), 0);
+    } else {
+      setCallsignInput(leaderboardProfile?.callsign || '');
+      if (claimBanner && leaderboardProfileLoaded && !leaderboardProfile?.callsign) {
+        setStep('nickname');
+        window.setTimeout(() => callsignInputRef.current?.focus(), 0);
+      }
+    }
+  }, [open]);
+
+  // Transition after OTP verification or claim-redirect login
+  useEffect(() => {
+    if (!open || !authState.user || !leaderboardProfileLoaded) return;
+    setCallsignInput(leaderboardProfile?.callsign || '');
+
+    if (justVerifiedRef.current || claimBanner) {
+      if (!leaderboardProfile?.callsign) {
+        setStep('nickname');
+        window.setTimeout(() => callsignInputRef.current?.focus(), 0);
+      } else {
+        justVerifiedRef.current = false;
+        onClose();
+      }
+    }
+  }, [
+    open,
+    authState.user,
+    leaderboardProfileLoaded,
+    leaderboardProfile?.callsign,
+    claimBanner,
+    onClose
+  ]);
+
+  // Focus OTP input when entering Step 2
+  useEffect(() => {
+    if (open && step === 'otp' && !authState.user) {
+      window.setTimeout(() => otpInputRef.current?.focus(), 0);
+    }
+  }, [open, step, authState.user]);
 
   if (!open) return null;
 
-  const handleSelectEmailSuffix = (suffix: string) => {
+  const handleSelectSuffix = (suffix: string) => {
     const next = applyEmailSuffix(email, suffix);
     if (next) {
       setEmail(next);
@@ -151,105 +186,95 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     emailInputRef.current?.focus();
   };
 
-  const handleSendOtp = async () => {
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!authState.configured) {
       onToast(PREVIEW_MODE_NOTICE);
       return;
     }
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      onToast('请输入有效的邮箱地址（支持 QQ / 163 / 126 等邮箱）');
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes('@')) {
+      onToast('请输入有效的邮箱地址');
+      emailInputRef.current?.focus();
       return;
     }
-    const trimmedPreCallsign = preCallsign.trim();
-    if (trimmedPreCallsign) {
-      const check = validateCallsign(trimmedPreCallsign);
-      if (!check.ok) {
-        setPreCallsignError(check.error || '代号长度需为 2–16 个字符');
-        return;
-      }
-      savePendingCallsign(check.value);
-    } else {
-      clearPendingCallsign();
+    if (sending) return;
+    if (countdown > 0 && sentEmail === trimmed) {
+      setStep('otp');
+      return;
     }
-    setPreCallsignError('');
-    if (countdown > 0 || sending) return;
 
     setSending(true);
-    const res = await sendEmailOtp(trimmedEmail);
+    const res = await sendEmailOtp(trimmed);
     setSending(false);
     if (res.ok) {
-      saveLastLoginEmail(trimmedEmail);
-      setOtpSent(true);
-      setSentEmail(trimmedEmail);
+      saveLastLoginEmail(trimmed);
+      setSentEmail(trimmed);
+      setOtpCode('');
       setCountdown(60);
-      onToast('验证码已发送至邮箱，请查收');
+      setStep('otp');
     } else {
       onToast(res.error || '发送失败，请稍后再试');
     }
   };
 
-  const handleVerifyOtp = async () => {
+  const handleResendOtp = async () => {
+    if (countdown > 0 || sending) return;
+    const targetEmail = (sentEmail || email).trim();
+    if (!targetEmail) return;
+    setSending(true);
+    const res = await sendEmailOtp(targetEmail);
+    setSending(false);
+    if (res.ok) {
+      setCountdown(60);
+      setShowSpamHint(false);
+      onToast('验证码已重新发送');
+    } else {
+      onToast(res.error || '重发失败，请稍后再试');
+    }
+  };
+
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!authState.configured) {
       onToast(PREVIEW_MODE_NOTICE);
       return;
     }
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      onToast('请先输入有效的邮箱地址');
+    const targetEmail = (sentEmail || email).trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setStep('email');
       return;
     }
-    const trimmedPreCallsign = preCallsign.trim();
-    if (trimmedPreCallsign) {
-      const check = validateCallsign(trimmedPreCallsign);
-      if (!check.ok) {
-        setPreCallsignError(check.error || '代号长度需为 2–16 个字符');
-        return;
-      }
-      savePendingCallsign(check.value);
-    } else {
-      clearPendingCallsign();
-    }
-    setPreCallsignError('');
     if (!/^\d{6}$|^\d{8}$/.test(otpCode.trim())) {
-      onToast('请输入邮箱收到的 6 位或 8 位数字验证码');
+      onToast('请输入 6 位或 8 位数字验证码');
+      otpInputRef.current?.focus();
       return;
     }
+    if (verifying) return;
 
     setVerifying(true);
-    const res = await verifyEmailOtp(trimmedEmail, otpCode);
+    justVerifiedRef.current = true;
+    const res = await verifyEmailOtp(targetEmail, otpCode);
     setVerifying(false);
     if (res.ok) {
-      saveLastLoginEmail(trimmedEmail);
+      saveLastLoginEmail(targetEmail);
       setOtpCode('');
-      setOtpSent(false);
-      setSentEmail('');
       setCountdown(0);
-      onToast('验证成功！正在无感合并并同步本地档案...');
     } else {
+      justVerifiedRef.current = false;
       onToast(res.error || '验证码错误或已过期，请重试');
     }
   };
 
-  const handleDeleteCloud = async () => {
-    if (!authState.user || deletingCloud) return;
-    setDeletingCloud(true);
-    const res = await deleteCloudArchive(authState.user.id);
-    setDeletingCloud(false);
-    setConfirmDeleteCloud(false);
-    if (res.ok) {
-      onToast('云端档案已彻底清空（当前浏览器本地数据保留）');
-    } else {
-      onToast(res.error || '清空云端档案失败');
-    }
-  };
-
-  const handleSaveCallsign = async (e: React.FormEvent) => {
+  const handleSaveNickname = async (
+    e: React.FormEvent,
+    closeAfterSave: boolean
+  ) => {
     e.preventDefault();
     if (!authState.user || savingCallsign) return;
     const check = validateCallsign(callsignInput);
     if (!check.ok) {
-      setCallsignError(check.error || '昵称长度需为 2–16 个字符');
+      setCallsignError(check.error || '代号长度需为 2–16 个字符');
       return;
     }
     setCallsignError('');
@@ -263,418 +288,329 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     setSavingCallsign(false);
     if (res.ok && res.profile) {
       onProfileSaved(res.profile);
-      onToast('昵称已保存，顶栏与周榜已同步');
+      onToast(`榜单代号「${res.profile.callsign}」已保存`);
+      if (closeAfterSave) {
+        justVerifiedRef.current = false;
+        if (isClaimFlow && onOpenBoard) {
+          onOpenBoard();
+        } else {
+          onClose();
+        }
+      }
     } else {
-      setCallsignError(res.error || '保存昵称失败，请稍后重试');
+      setCallsignError(res.error || '保存代号失败，请稍后重试');
     }
+  };
+
+  const renderSignedOutSteps = () => {
+    if (step === 'otp') {
+      return (
+        <div key="otp" className="auth-step-view">
+          <button
+            type="button"
+            className="auth-back-link"
+            onClick={() => {
+              setStep('email');
+              setOtpCode('');
+              setShowSpamHint(false);
+            }}
+          >
+            ← 更换邮箱
+          </button>
+
+          <div className="auth-header">
+            <h2 className="auth-title">输入验证码</h2>
+            <p className="auth-subtitle">已发送至 {sentEmail || email.trim()}</p>
+            {showSpamHint && (
+              <p className="auth-spam-hint">未收到请检查垃圾箱</p>
+            )}
+          </div>
+
+          <form className="auth-form" onSubmit={(e) => void handleVerifyOtp(e)}>
+            <input
+              ref={otpInputRef}
+              id="sync-otp-input"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={8}
+              className="auth-input auth-otp-input"
+              placeholder="······"
+              aria-label="邮箱数字验证码"
+              value={otpCode}
+              onChange={(e) =>
+                setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))
+              }
+            />
+
+            <button
+              type="submit"
+              className={`auth-submit-btn ${
+                !authState.configured ? 'btn-disabled-soft' : ''
+              }`}
+              disabled={verifying}
+            >
+              {verifying ? '验证中...' : '验证并登录'}
+            </button>
+          </form>
+
+          <div className="auth-footer-action">
+            {countdown > 0 ? (
+              <span className="tabular-nums">{countdown}s 后重新发送</span>
+            ) : (
+              <button
+                type="button"
+                className="auth-text-btn"
+                disabled={sending}
+                onClick={() => void handleResendOtp()}
+              >
+                {sending ? '发送中...' : '重新发送验证码'}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div key="email" className="auth-step-view">
+        {isActiveClaim && claimContext && (
+          <div className="auth-claim-badge tabular-nums">
+            {claimContext.predictedRank !== null
+              ? `本周第 ${claimContext.predictedRank} 名待认领 · ${claimContext.wpm.toFixed(1)} WPM`
+              : '60s 达标成绩待认领'}
+          </div>
+        )}
+
+        <div className="auth-header">
+          <div className="auth-eyebrow">双拼诊所</div>
+          <h2 className="auth-title">
+            {isActiveClaim ? '登录并认领成绩' : '登录或注册'}
+          </h2>
+          <p className="auth-subtitle">输入邮箱获取验证码，免设密码</p>
+        </div>
+
+        <form className="auth-form" onSubmit={(e) => void handleSendOtp(e)}>
+          <div>
+            <input
+              ref={emailInputRef}
+              id="sync-email-input"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              className="auth-input"
+              placeholder="name@example.com"
+              aria-label="邮箱地址"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {suggestions.length > 0 && (
+              <div className="auth-suffix-bar" aria-label="邮箱后缀建议">
+                {suggestions.map((suffix) => (
+                  <button
+                    key={suffix}
+                    type="button"
+                    className="auth-suffix-chip"
+                    onClick={() => handleSelectSuffix(suffix)}
+                  >
+                    {suffix}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className={`auth-submit-btn ${
+              !authState.configured ? 'btn-disabled-soft' : ''
+            }`}
+            disabled={sending}
+          >
+            {sending ? '发送中...' : '继续'}
+          </button>
+        </form>
+
+        {!authState.configured && (
+          <div className="auth-preview-note">{PREVIEW_MODE_NOTICE}</div>
+        )}
+
+        <p className="auth-footnote">榜单仅展示自定义代号，不公开邮箱</p>
+      </div>
+    );
+  };
+
+  const renderSignedInView = () => {
+    if (step === 'nickname') {
+      return (
+        <div key="nickname" className="auth-step-view">
+          <div className="auth-header">
+            <div className="auth-eyebrow">双拼诊所</div>
+            <h2 className="auth-title">设置你的榜单代号</h2>
+            <p className="auth-subtitle">2–16 个字符，将显示在周度稳健榜中</p>
+          </div>
+
+          <form
+            className="auth-form"
+            onSubmit={(e) => void handleSaveNickname(e, true)}
+          >
+            <div>
+              <input
+                ref={callsignInputRef}
+                id="sync-nickname-input"
+                type="text"
+                maxLength={16}
+                autoFocus
+                className="auth-input"
+                placeholder="输入 2–16 字代号"
+                aria-label="榜单代号"
+                value={callsignInput}
+                onChange={(e) => {
+                  setCallsignInput(e.target.value);
+                  if (callsignError) setCallsignError('');
+                }}
+              />
+              {callsignError && (
+                <div className="auth-field-error">{callsignError}</div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="auth-submit-btn"
+              disabled={savingCallsign}
+            >
+              {savingCallsign
+                ? '保存中...'
+                : isClaimFlow
+                  ? '保存并查看榜单'
+                  : '完成并进入'}
+            </button>
+          </form>
+
+          <div className="auth-footer-action">
+            <button
+              type="button"
+              className="auth-text-btn"
+              onClick={() => {
+                justVerifiedRef.current = false;
+                onClose();
+              }}
+            >
+              暂时跳过
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div key="account" className="auth-step-view">
+        <div className="auth-header">
+          <div className="auth-eyebrow">双拼诊所</div>
+          <h2 className="auth-title">账号与同步</h2>
+        </div>
+
+        <div className="auth-account-rows">
+          <form
+            className="auth-account-row"
+            onSubmit={(e) => void handleSaveNickname(e, false)}
+          >
+            <label className="auth-row-label" htmlFor="sync-callsign-input">
+              榜单代号
+            </label>
+            <div className="auth-row-edit">
+              <input
+                id="sync-callsign-input"
+                type="text"
+                maxLength={16}
+                className="auth-input auth-input-compact"
+                placeholder="2–16 字代号"
+                value={callsignInput}
+                onChange={(e) => {
+                  setCallsignInput(e.target.value);
+                  if (callsignError) setCallsignError('');
+                }}
+              />
+              <button
+                type="submit"
+                className="auth-inline-btn"
+                disabled={savingCallsign}
+              >
+                {savingCallsign ? '保存中' : '保存'}
+              </button>
+            </div>
+            {callsignError && (
+              <div className="auth-field-error">{callsignError}</div>
+            )}
+          </form>
+
+          <div className="auth-account-row auth-account-row-inline">
+            <span className="auth-row-label">当前邮箱</span>
+            <span className="auth-row-muted tabular-nums">
+              {maskEmail(authState.user?.email)}
+            </span>
+          </div>
+
+          <div className="auth-account-row auth-account-row-inline">
+            <div className="auth-sync-status">
+              <span className="auth-row-label">云端同步</span>
+              <span className="auth-row-muted tabular-nums">
+                {syncing
+                  ? '同步中...'
+                  : lastSyncedAt
+                    ? `已同步 ${new Date(lastSyncedAt).toLocaleTimeString()}`
+                    : '已连接'}
+              </span>
+            </div>
+            <div className="auth-account-actions">
+              <button
+                type="button"
+                className="auth-text-btn"
+                disabled={syncing}
+                onClick={onManualSync}
+              >
+                立即同步
+              </button>
+              <button
+                type="button"
+                className="auth-signout-btn"
+                onClick={async () => {
+                  await signOutCloud();
+                  onToast('已退出登录（本地数据保留）');
+                  onClose();
+                }}
+              >
+                退出登录
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
     <div
-      className="modal-backdrop"
+      className="auth-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="云端账号同步"
+      aria-label="登录或同步账号"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel narrow">
-        <div className="modal-head">
-          <div className="modal-title">云端账号同步（可选）</div>
-          <button type="button" className="modal-close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-
-        <div className="modal-body sync-modal-body">
-          {authState.user ? (
-            <>
-              {claimBanner && (
-                <div className="clinical-status-box eligible" style={{ marginBottom: 4 }}>
-                  {claimBanner}
-                </div>
-              )}
-
-              {!claimBanner && leaderboardProfileLoaded && !leaderboardProfile?.callsign && (
-                <div
-                  style={{
-                    padding: '9px 12px',
-                    border: '1px solid var(--line-hair)',
-                    background: 'var(--bg-paper)',
-                    fontSize: 12,
-                    color: 'var(--ink-secondary)'
-                  }}
-                >
-                  当前显示为「匿名诊友」，设置 2–16 字昵称后将同步展示于顶栏与周度稳健榜。
-                </div>
-              )}
-
-              <div
-                style={{
-                  padding: '12px 14px',
-                  border: '1px solid var(--line-hair)',
-                  background: 'var(--bg-surface)',
-                  fontSize: 13
-                }}
-              >
-                <div>
-                  当前昵称：<strong>{leaderboardProfile?.callsign || '匿名诊友'}</strong>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 4 }}>
-                  登录邮箱：<span className="tabular-nums">{maskEmail(authState.user.email)}</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
-                  {lastSyncedAt
-                    ? `最近同步：${new Date(lastSyncedAt).toLocaleTimeString()}`
-                    : '登录时已自动将本地档案与云端无感合并'}
-                </div>
-              </div>
-
-              <form className="inline-callsign-box" onSubmit={handleSaveCallsign}>
-                <label className="field-label" htmlFor="sync-callsign-input">
-                  昵称设置（2–16 字 · 全站通用）
-                </label>
-                <div className="inline-callsign-row">
-                  <input
-                    id="sync-callsign-input"
-                    type="text"
-                    maxLength={16}
-                    className="field-input"
-                    placeholder="输入昵称（2–16 字）"
-                    value={callsignInput}
-                    onChange={(e) => {
-                      setCallsignInput(e.target.value);
-                      if (callsignError) setCallsignError('');
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="btn-mag primary"
-                    style={{ whiteSpace: 'nowrap' }}
-                    disabled={savingCallsign}
-                  >
-                    {savingCallsign ? '保存中...' : '保存昵称'}
-                  </button>
-                </div>
-                {callsignError && (
-                  <div style={{ fontSize: 12, color: 'var(--vermilion)' }}>{callsignError}</div>
-                )}
-              </form>
-
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn-mag"
-                    onClick={async () => {
-                      await signOutCloud();
-                      onToast('已退出云端同步（本地数据保留）');
-                      onClose();
-                    }}
-                  >
-                    退出登录
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-mag danger"
-                    onClick={() => setConfirmDeleteCloud(true)}
-                  >
-                    一键清空云端档案
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="btn-mag primary"
-                  disabled={syncing}
-                  onClick={onManualSync}
-                >
-                  {syncing ? '同步中...' : '立即同步档案'}
-                </button>
-              </div>
-
-              {confirmDeleteCloud && (
-                <div
-                  style={{
-                    padding: '12px 14px',
-                    border: '1px solid var(--vermilion)',
-                    background: 'var(--vermilion-soft)',
-                    fontSize: 12.5,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10
-                  }}
-                >
-                  <div>
-                    确认彻底删除云端档案？删除后无法恢复（当前浏览器本地数据仍完整保留）。
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn-mag"
-                      style={{ height: 30, padding: '0 12px', fontSize: 12 }}
-                      onClick={() => setConfirmDeleteCloud(false)}
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-mag danger"
-                      style={{ height: 30, padding: '0 12px', fontSize: 12 }}
-                      disabled={deletingCloud}
-                      onClick={() => void handleDeleteCloud()}
-                    >
-                      {deletingCloud ? '删除中...' : '确认彻底删除'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {loginContext === 'claim' && claimContext ? (
-                <div className="sync-context-card claim">
-                  <div className="sync-context-top">
-                    <span className="sync-context-eyebrow">60S 压测成绩认领</span>
-                    <span className="sync-countdown-pill tabular-nums">
-                      {remainingLabel
-                        ? `认领凭证剩余 ${remainingLabel} 有效`
-                        : '认领凭证已过期'}
-                    </span>
-                  </div>
-                  <div className="sync-context-main tabular-nums">
-                    {claimContext.wpm.toFixed(1)} WPM · {claimContext.accuracy.toFixed(2)}% ·{' '}
-                    {claimContext.predictedRank !== null
-                      ? `预估本周第 ${claimContext.predictedRank} 名`
-                      : '已达本周入榜门槛'}
-                  </div>
-                </div>
-              ) : loginContext === 'backup' && backupContext ? (
-                <div className="sync-context-card backup">
-                  <div className="sync-context-main tabular-nums">
-                    待同步档案：{backupContext.sessionCount} 轮诊断 · {backupContext.wrongCharCount} 个高频错字
-                    {backupContext.slowKeyCount > 0
-                      ? ` · ${backupContext.slowKeyCount} 个慢键`
-                      : ''}
-                  </div>
-                  <div className="sync-context-sub">
-                    登录即可云端锁定，清理浏览器缓存不丢失
-                  </div>
-                </div>
-              ) : (
-                <div className="sync-context-card default">
-                  <div className="sync-benefit-list">
-                    <div className="sync-benefit-row">
-                      <span className="sync-benefit-idx tabular-nums">01</span>
-                      <span>写入 60s 周度稳健榜（≥ 90% 入榜）</span>
-                    </div>
-                    <div className="sync-benefit-row">
-                      <span className="sync-benefit-idx tabular-nums">02</span>
-                      <span>跨设备同步 AI 诊断病历与慢键档案</span>
-                    </div>
-                    <div className="sync-benefit-row">
-                      <span className="sync-benefit-idx tabular-nums">03</span>
-                      <span>保留专属靶向特训长期记忆</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="field-label" htmlFor="sync-email-input">
-                  第一步：输入常用邮箱获取验证码
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    ref={emailInputRef}
-                    id="sync-email-input"
-                    type="email"
-                    autoComplete="email"
-                    className="field-input"
-                    placeholder="支持 QQ / 163 / 126 等常用邮箱"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={`btn-mag ${
-                      !authState.configured || countdown > 0 ? 'btn-disabled-soft' : ''
-                    }`}
-                    style={{ whiteSpace: 'nowrap' }}
-                    disabled={sending || countdown > 0}
-                    onClick={() => void handleSendOtp()}
-                  >
-                    {sending
-                      ? '发送中...'
-                      : countdown > 0
-                        ? `${countdown}s 后重发`
-                        : '发送验证码'}
-                  </button>
-                </div>
-                <div className="email-suffix-row" aria-label="常用邮箱后缀快捷补全">
-                  {EMAIL_SUFFIX_OPTIONS.map((suffix) => (
-                    <button
-                      key={suffix}
-                      type="button"
-                      className="email-suffix-chip"
-                      onClick={() => handleSelectEmailSuffix(suffix)}
-                    >
-                      {suffix}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="field-label" htmlFor="sync-otp-input">
-                  第二步：输入邮箱数字验证码
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    id="sync-otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={8}
-                    className="field-input sync-otp-input"
-                    placeholder="6 位或 8 位数字验证码"
-                    value={otpCode}
-                    onChange={(e) =>
-                      setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleVerifyOtp();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className={`btn-mag primary ${
-                      !authState.configured ? 'btn-disabled-soft' : ''
-                    }`}
-                    style={{ whiteSpace: 'nowrap' }}
-                    disabled={verifying}
-                    onClick={() => void handleVerifyOtp()}
-                  >
-                    {verifying ? '验证中...' : '验证并同步'}
-                  </button>
-                </div>
-                {otpSent && sentEmail && (
-                  <div className="sync-sent-note">
-                    验证码已发送至 {sentEmail}，若 1 分钟内未收到请检查垃圾箱或广告邮件
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="field-label" htmlFor="sync-pre-callsign-input">
-                  榜单展示代号（选填 · 2–16 字，留空则登录后再设）
-                </label>
-                <input
-                  id="sync-pre-callsign-input"
-                  type="text"
-                  maxLength={16}
-                  className="field-input"
-                  placeholder="例如：墨影双拼（留空跳过）"
-                  value={preCallsign}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setPreCallsign(nextVal);
-                    if (preCallsignError) setPreCallsignError('');
-                    if (nextVal.trim()) {
-                      savePendingCallsign(nextVal);
-                    } else {
-                      clearPendingCallsign();
-                    }
-                  }}
-                />
-                {preCallsignError && (
-                  <div style={{ fontSize: 12, color: 'var(--vermilion)', marginTop: 4 }}>
-                    {preCallsignError}
-                  </div>
-                )}
-              </div>
-
-              {!authState.configured && (
-                <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                  {PREVIEW_MODE_NOTICE}
-                </div>
-              )}
-
-              <div className="sync-reassure-line">
-                仅需邮箱验证码 · 免设密码 · 榜单仅展示自定义代号，不公开邮箱
-              </div>
-            </>
-          )}
-
-          {/* 极简 3 行《隐私承诺》 */}
-          <div
-            style={{
-              padding: '10px 12px',
-              border: '1px solid var(--line-hair)',
-              background: 'var(--bg-surface)',
-              fontSize: 11.5,
-              color: 'var(--ink-secondary)',
-              lineHeight: 1.65
-            }}
-          >
-            <div style={{ fontWeight: 700, color: 'var(--ink-primary)', marginBottom: 2 }}>
-              隐私承诺
-            </div>
-            <div>① 仅同步双拼诊断与错字档案，不收集手机号等敏感信息；</div>
-            <div>② 个人 AI Key 仅存本地浏览器，永不上传云端；</div>
-            <div>③ 随时可一键导出 JSON 或彻底删除云端数据。</div>
-          </div>
-
-          <div
-            style={{
-              borderTop: '1px solid var(--line-hair)',
-              paddingTop: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10
-            }}
-          >
-            <div className="field-label" style={{ marginBottom: 0 }}>
-              本地档案备份（JSON）
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-              所有 7 维诊断、14 天趋势与错字记忆均保存在当前浏览器 IndexedDB 中，可随时导出备份或跨浏览器恢复。
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn-mag" onClick={onExportJson}>
-                导出 JSON 备份
-              </button>
-              <button
-                type="button"
-                className="btn-mag"
-                onClick={() => fileRef.current?.click()}
-              >
-                导入恢复备份
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".json"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = (ev) => {
-                    if (typeof ev.target?.result === 'string') {
-                      onImportJson(ev.target.result);
-                    }
-                  };
-                  reader.readAsText(file);
-                  e.target.value = '';
-                }}
-              />
-            </div>
-          </div>
-        </div>
+      <div className="auth-modal-card">
+        <button
+          type="button"
+          className="auth-close-btn"
+          onClick={onClose}
+          aria-label="关闭"
+        >
+          ×
+        </button>
+        {authState.user ? renderSignedInView() : renderSignedOutSteps()}
       </div>
     </div>
   );

@@ -89,7 +89,10 @@ export const Masthead: React.FC<MastheadProps> = ({
     <header ref={headerRef} className="masthead">
       {/* 1. 左侧：品牌标题 + 斜杠 + 无边框方案切换 */}
       <div className="brand-col">
-        <h1 className="brand-title">双拼诊所</h1>
+        <h1 className="brand-title">
+          双拼诊所
+          <span className="sr-only"> — 免费在线自然码双拼打字练习、盲区诊断与测速工具</span>
+        </h1>
         <span className="brand-slash" aria-hidden="true">
           /
         </span>

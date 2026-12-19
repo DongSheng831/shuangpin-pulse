@@ -14,7 +14,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|sounds/|favicon\\.svg|og-cover\\.svg|robots\\.txt|manifest\\.webmanifest|sw\\.js|workbox-).*)",
+      "source": "/((?!api/|assets/|sounds/|favicon\\.svg|og-cover\\.svg|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|workbox-).*)",
       "destination": "/index.html"
     }
   ]

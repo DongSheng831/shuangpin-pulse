@@ -1969,15 +1969,49 @@ export default function App() {
       />
 
       <footer className="editorial-colophon">
-        <span>双拼诊所 · Shuangpin Pulse</span>
-        <span aria-hidden="true">·</span>
-        <button
-          type="button"
-          className="colophon-donate-link"
-          onClick={() => setDonateOpen(true)}
-        >
-          赞赏支持
-        </button>
+        <div className="colophon-bar">
+          <span>双拼诊所 · Shuangpin Pulse</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="colophon-donate-link"
+            onClick={() => setDonateOpen(true)}
+          >
+            赞赏支持
+          </button>
+        </div>
+        <details className="colophon-guide">
+          <summary
+            className="colophon-guide-summary"
+            onClick={(e) => {
+              if (e.detail > 0) e.currentTarget.blur();
+            }}
+          >
+            自然码双拼指南与常见问题
+          </summary>
+          <div className="colophon-guide-body">
+            <div className="colophon-guide-grid">
+              <section className="colophon-guide-card">
+                <h2>自然码双拼入门与多方案切换</h2>
+                <p>
+                  双拼将声母与韵母各映射为 1 个键位，固定两键一字。自然码双拼记忆直观：zh→V、ch→I、sh→U，零声母遵循双写或首尾键规则（如「啊」aa、「安」an）。本站同时支持自然码、小鹤、微软、搜狗及智能 ABC，打开即练。
+                </p>
+              </section>
+              <section className="colophon-guide-card">
+                <h2>常见错因与 7 维盲区纠错</h2>
+                <p>
+                  打字卡顿多由发音混淆或指法惯性引起。本地引擎实时完成 7 维盲区诊断，精准识别前后鼻音、平翘舌、n/l 混淆与相邻键手滑、韵母盲区、全拼干扰；错字即刻触发标准普通话纠音与带声调双拼码对照。
+                </p>
+              </section>
+              <section className="colophon-guide-card">
+                <h2>在线双拼测速与靶向玩法</h2>
+                <p>
+                  点击「60s 压测」即可开始在线双拼测速，首键自动计时并统计实时字速与准确率，高准确率成绩可计入周度稳健榜；结合错词本与 AI 靶向特训，高效练成盲打肌肉记忆。
+                </p>
+              </section>
+            </div>
+          </div>
+        </details>
       </footer>
 
       <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />

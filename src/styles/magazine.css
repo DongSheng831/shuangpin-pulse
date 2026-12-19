@@ -3003,13 +3003,15 @@ svg.ico {
   flex-wrap: wrap;
 }
 
-.colophon-donate-link {
+.colophon-donate-link,
+.colophon-nav-link {
   color: var(--ink-secondary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.colophon-donate-link:hover {
+.colophon-donate-link:hover,
+.colophon-nav-link:hover {
   color: var(--ink-primary);
 }
 

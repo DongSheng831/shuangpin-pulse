@@ -197,6 +197,36 @@ export const SCHEME_REGISTRY: Record<SchemeId, ShuangpinScheme> = {
 
 export const SCHEME_ORDER: SchemeId[] = ['zrm', 'xiaohe', 'ms', 'sogou', 'abc'];
 
+export const SCHEME_SLUGS: Record<SchemeId, string> = {
+  zrm: 'ziranma',
+  xiaohe: 'xiaohe',
+  ms: 'microsoft',
+  sogou: 'sogou',
+  abc: 'abc'
+};
+
+const SCHEME_ALIAS_MAP: Record<string, SchemeId> = {
+  zrm: 'zrm',
+  ziranma: 'zrm',
+  xiaohe: 'xiaohe',
+  ms: 'ms',
+  microsoft: 'ms',
+  mspy: 'ms',
+  sogou: 'sogou',
+  sougou: 'sogou',
+  abc: 'abc'
+};
+
+export function getSchemeSlug(id: SchemeId): string {
+  return SCHEME_SLUGS[id];
+}
+
+export function resolveSchemeParam(raw: string | null | undefined): SchemeId | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  return SCHEME_ALIAS_MAP[normalized] ?? null;
+}
+
 export function getScheme(id: string | null | undefined): ShuangpinScheme {
   if (id && id in SCHEME_REGISTRY) {
     return SCHEME_REGISTRY[id as SchemeId];

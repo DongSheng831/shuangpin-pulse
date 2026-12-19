@@ -107,7 +107,7 @@ import {
 import { updateCharMemoryOnResult } from './core/memory/srs';
 import type { SessionLogEntry, UserArchive } from './core/memory/types';
 import { parseTextToTokens } from './core/pinyin/encoder';
-import { getScheme } from './core/schemes/registry';
+import { getScheme, resolveSchemeParam } from './core/schemes/registry';
 import type { SchemeId } from './core/schemes/types';
 import {
   getInitialAuthState,
@@ -128,12 +128,34 @@ interface LocalPrefs {
   hasSelectedScheme: boolean;
 }
 
+function getInitialUrlParams(): {
+  schemeId: SchemeId | null;
+  mode: 'clinical' | null;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const schemeId = resolveSchemeParam(params.get('scheme'));
+    const mode = params.get('mode') === 'clinical' ? 'clinical' : null;
+    return { schemeId, mode };
+  } catch {
+    return { schemeId: null, mode: null };
+  }
+}
+
 function loadPrefs(): LocalPrefs {
+  const urlScheme = getInitialUrlParams().schemeId;
+  let base: LocalPrefs = {
+    theme: 'light',
+    schemeId: 'zrm',
+    soundMode: 'mahjong',
+    hintMode: 'hidden',
+    hasSelectedScheme: false
+  };
   try {
     const raw = localStorage.getItem(PREF_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<LocalPrefs>;
-      return {
+      base = {
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         schemeId: parsed.schemeId || 'zrm',
         soundMode: normalizeSoundMode(parsed.soundMode),
@@ -144,13 +166,14 @@ function loadPrefs(): LocalPrefs {
   } catch {
     // Ignore storage read errors
   }
-  return {
-    theme: 'light',
-    schemeId: 'zrm',
-    soundMode: 'mahjong',
-    hintMode: 'hidden',
-    hasSelectedScheme: false
-  };
+  if (urlScheme) {
+    return {
+      ...base,
+      schemeId: urlScheme,
+      hasSelectedScheme: true
+    };
+  }
+  return base;
 }
 
 function createSessionId(): string {
@@ -176,9 +199,14 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
+  const [initialUrlParams] = useState(getInitialUrlParams);
   const [currentCategory, setCurrentCategory] = useState<CampCategory>('mixed');
-  const [practiceMode, setPracticeMode] = useState<'practice' | 'clinical'>('practice');
-  const [clinicalPassage, setClinicalPassage] = useState<ArticleItem | null>(null);
+  const [practiceMode, setPracticeMode] = useState<'practice' | 'clinical'>(() =>
+    initialUrlParams.mode === 'clinical' ? 'clinical' : 'practice'
+  );
+  const [clinicalPassage, setClinicalPassage] = useState<ArticleItem | null>(() =>
+    initialUrlParams.mode === 'clinical' ? buildClinicalPassage() : null
+  );
   const [clinicalPhase, setClinicalPhase] = useState<'idle' | 'running' | 'finished'>('idle');
   const [clinicalStartPerfMs, setClinicalStartPerfMs] = useState(0);
   const [clinicalRemainingSec, setClinicalRemainingSec] = useState(60);
@@ -361,6 +389,21 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2600);
   }, []);
+
+  // Clean up deep-link query params (?scheme=... / ?mode=clinical) and notify user
+  useEffect(() => {
+    if (!initialUrlParams.schemeId && !initialUrlParams.mode) return;
+    try {
+      window.history.replaceState({}, '', window.location.pathname || '/');
+    } catch {
+      // Ignore history API errors
+    }
+    if (initialUrlParams.schemeId) {
+      showToast(`已切换至「${getScheme(initialUrlParams.schemeId).name}」，直接开始练习`);
+    } else if (initialUrlParams.mode === 'clinical') {
+      showToast('已进入 60s 压测模式，敲击首键开始计时');
+    }
+  }, [initialUrlParams, showToast]);
 
   // Load IndexedDB archive on mount
   useEffect(() => {
@@ -1971,6 +2014,14 @@ export default function App() {
       <footer className="editorial-colophon">
         <div className="colophon-bar">
           <span>双拼诊所 · Shuangpin Pulse</span>
+          <span aria-hidden="true">·</span>
+          <a href="/guide" className="colophon-nav-link">
+            双拼键位表
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/tips" className="colophon-nav-link">
+            提速指南
+          </a>
           <span aria-hidden="true">·</span>
           <button
             type="button"

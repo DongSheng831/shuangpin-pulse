@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkSlidingWindowLimit,
-  resetRateLimitStores
+  resetRateLimitStores,
+  resolveClientIpHash
 } from '../api/_rateLimit';
+import {
+  isPasteOrDropInputType,
+  MAX_BURST_KEYS_PER_INPUT,
+  parseMobileInputValue
+} from '../src/core/input/mobileInput';
 import { handleAiDiagnoseRequest } from '../api/ai-diagnose';
 import { handleGenerateRequest } from '../api/generate';
 import { handleTtsRequest } from '../api/tts';
@@ -361,5 +367,64 @@ describe('High-Concurrency Guardrails, Anti-Cheat & Resilience', () => {
         }
       }).valid
     ).toBe(false);
+  });
+
+  it('prefers cf-connecting-ip, supports sb_publishable keys on weekly-board, and allows 2-4 char shuangpin bursts', async () => {
+    const h1 = await resolveClientIpHash(
+      new Request('https://shuangpinpulse.cc/api/tts', {
+        headers: {
+          'cf-connecting-ip': '203.0.113.10',
+          'x-forwarded-for': '198.51.100.1'
+        }
+      }),
+      '2026-12-21',
+      {}
+    );
+    const h2 = await resolveClientIpHash(
+      new Request('https://shuangpinpulse.cc/api/tts', {
+        headers: {
+          'cf-connecting-ip': '203.0.113.10',
+          'x-forwarded-for': '198.51.100.99'
+        }
+      }),
+      '2026-12-21',
+      {}
+    );
+    expect(h1).toBe(h2);
+
+    let capturedAuth: string | undefined;
+    const wbResp = await handleWeeklyBoardRequest(
+      new Request(
+        'https://shuangpinpulse.cc/api/weekly-board?scheme=ziranma&week=2026-W51'
+      ),
+      {
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_ANON_KEY: 'sb_publishable_test_key'
+      },
+      async (_url, init) => {
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        capturedAuth = hdrs.Authorization;
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    );
+    expect(wbResp.status).toBe(200);
+    expect(capturedAuth).toBeUndefined();
+
+    expect(isPasteOrDropInputType('insertFromPaste')).toBe(true);
+    expect(isPasteOrDropInputType('insertFromDrop')).toBe(true);
+    expect(isPasteOrDropInputType('insertReplacementText')).toBe(false);
+    expect(MAX_BURST_KEYS_PER_INPUT).toBe(8);
+
+    // 4-char shuangpin phrase = 8 keys -> allowed within MAX_BURST_KEYS_PER_INPUT
+    const fourCharBurst = parseMobileInputValue('qkfgmhvg', false);
+    expect(fourCharBurst.kind).toBe('keys');
+    if (fourCharBurst.kind === 'keys') {
+      expect(fourCharBurst.keys.length).toBeLessThanOrEqual(
+        MAX_BURST_KEYS_PER_INPUT
+      );
+    }
   });
 });

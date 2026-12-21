@@ -78,13 +78,17 @@ export async function handleWeeklyBoardRequest(
       `&order=rank_no.asc` +
       `&limit=50`;
 
+    const headers: Record<string, string> = {
+      apikey: supabaseAnonKey
+    };
+    if (supabaseAnonKey.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${supabaseAnonKey}`;
+    }
+
     const resp = await fetchImpl(queryUrl, {
       method: 'GET',
       signal: controller?.signal,
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`
-      }
+      headers
     });
 
     if (!resp.ok) {

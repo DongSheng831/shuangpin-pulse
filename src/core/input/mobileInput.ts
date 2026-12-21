@@ -1,4 +1,9 @@
 export const MOBILE_INPUT_SENTINEL = '\u200B';
+export const MAX_BURST_KEYS_PER_INPUT = 8;
+
+export function isPasteOrDropInputType(inputType: string): boolean {
+  return inputType === 'insertFromPaste' || inputType === 'insertFromDrop';
+}
 
 export const MOBILE_IME_WARNING =
   '请将手机键盘切换至英文 26 键模式以精准诊断双拼编码';

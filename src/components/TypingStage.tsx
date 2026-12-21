@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   hasNonAsciiOrImeMarker,
   isMobileOrTouchInputEnv,
+  isPasteOrDropInputType,
+  MAX_BURST_KEYS_PER_INPUT,
   MOBILE_IME_WARNING,
   MOBILE_INPUT_SENTINEL,
   parseMobileCompositionEnd,
@@ -163,11 +165,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         return;
       }
 
-      if (
-        e.inputType === 'insertFromPaste' ||
-        e.inputType === 'insertFromDrop' ||
-        e.inputType === 'insertReplacementText'
-      ) {
+      if (isPasteOrDropInputType(e.inputType)) {
         handledBeforeInputRef.current = true;
         if (e.cancelable) e.preventDefault();
         onMobileImeWarning('已拦截粘贴操作，请直接手动敲击键盘练习');
@@ -176,7 +174,8 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       }
 
       if (
-        e.inputType === 'insertText' &&
+        (e.inputType === 'insertText' ||
+          e.inputType === 'insertReplacementText') &&
         !isComposingRef.current &&
         typeof e.data === 'string' &&
         e.data.length > 0
@@ -189,7 +188,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           resetSinkSentinel();
           return;
         }
-        if (parsed.kind === 'keys' && parsed.keys.length > 4) {
+        if (
+          parsed.kind === 'keys' &&
+          parsed.keys.length > MAX_BURST_KEYS_PER_INPUT
+        ) {
           handledBeforeInputRef.current = true;
           if (e.cancelable) e.preventDefault();
           onMobileImeWarning('已拦截异常批量输入，请手动逐键敲击');
@@ -259,7 +261,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     } else if (parsed.kind === 'ime_warning') {
       onMobileImeWarning(MOBILE_IME_WARNING);
     } else if (parsed.kind === 'keys') {
-      if (parsed.keys.length > 4) {
+      if (parsed.keys.length > MAX_BURST_KEYS_PER_INPUT) {
         onMobileImeWarning('已拦截异常批量输入，请手动逐键敲击');
         return;
       }

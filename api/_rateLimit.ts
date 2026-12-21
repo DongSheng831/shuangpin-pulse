@@ -52,9 +52,9 @@ export async function resolveClientIpHash(
 ): Promise<string> {
   const forwarded = req.headers.get('x-forwarded-for') || '';
   const clientIp =
+    req.headers.get('cf-connecting-ip')?.trim() ||
     forwarded.split(',')[0]?.trim() ||
-    req.headers.get('cf-connecting-ip') ||
-    req.headers.get('x-real-ip') ||
+    req.headers.get('x-real-ip')?.trim() ||
     'unknown';
   const salt = getEnv('QUOTA_HASH_SALT', env) || 'shuangpin-pulse';
   const ipHash = await sha256Hex(`${clientIp}::${today}::${salt}`);

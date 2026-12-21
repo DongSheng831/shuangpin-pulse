@@ -3,7 +3,7 @@ import {
   getEnv,
   getTodayBeijingStr,
   normalizeSupabaseUrl,
-  sha256Hex,
+  resolveClientIpHash,
   type EnvMap
 } from './_rateLimit';
 
@@ -62,15 +62,7 @@ async function resolveSubjectKey(
     }
   }
 
-  const forwarded = req.headers.get('x-forwarded-for') || '';
-  const clientIp =
-    forwarded.split(',')[0]?.trim() ||
-    req.headers.get('cf-connecting-ip') ||
-    req.headers.get('x-real-ip') ||
-    'unknown';
-  const salt = getEnv('QUOTA_HASH_SALT', env) || 'shuangpin-pulse';
-  const ipHash = await sha256Hex(`${clientIp}::${today}::${salt}`);
-  return `ip:${ipHash.slice(0, 24)}`;
+  return resolveClientIpHash(req, today, env);
 }
 
 async function consumeQuota(

@@ -1,60 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AiSettingsModal } from './components/AiSettingsModal';
-import { ArticleCatalogPopover } from './components/ArticleCatalogPopover';
-import { ClassroomModal } from './components/ClassroomModal';
-import { ClinicalCountdownBanner } from './components/ClinicalCountdownBanner';
-import {
-  ClinicalResultModal,
-  type ClinicalSubmitState
-} from './components/ClinicalResultModal';
-import { DonateModal } from './components/DonateModal';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LeadKeyboard } from './components/LeadKeyboard';
 import { Masthead } from './components/Masthead';
-import { MemoryModal } from './components/MemoryModal';
-import { MistakeModal } from './components/MistakeModal';
-import { OnboardingModal } from './components/OnboardingModal';
-import { ProfileModal } from './components/ProfileModal';
-import { ReportCardModal } from './components/ReportCardModal';
 import { SegmentedDock } from './components/SegmentedDock';
-import { SessionReportModal, type CharTiming } from './components/SessionReportModal';
-import {
-  SyncModal,
-  type LoginClaimContext,
-  type LoginContext
-} from './components/SyncModal';
 import { TypingStage, type DiagFeedback, type HintMode } from './components/TypingStage';
-import { WeeklyBoardDrawer } from './components/WeeklyBoardDrawer';
-import {
-  BOARD_MIN_ACCURACY,
-  buildClinicalPassage,
-  clearPendingCallsign,
-  computeIkiTelemetry,
-  executePendingGuestClaim,
-  fetchLeaderboardProfile,
-  finishGuestClinicalSession,
-  getCurrentShanghaiWeekKey,
-  loadPendingCallsign,
-  savePendingGuestClaim,
-  startClinicalSession,
-  startGuestClinicalSession,
-  submitClinicalSession,
-  upsertLeaderboardCallsign,
-  type ClinicalRunSummary,
-  type GuestStartResult,
-  type GuestVerifyState,
-  type LeaderboardProfile,
-  type PendingGuestClaim
-} from './core/leaderboard/clinicalService';
-import {
-  runMentorDiagnosis,
-  type MentorDiagnosisCardData
-} from './core/ai/mentorRouter';
-import { generateTargetedTraining } from './core/ai/router';
-import {
-  buildDiagnosisTelemetry,
-  type DiagnosisTelemetryPayload,
-  type SessionErrorSample
-} from './core/ai/telemetry';
+import type { ClinicalSubmitState } from './components/ClinicalResultModal';
+import type { CharTiming } from './components/SessionReportModal';
+import type { LoginClaimContext, LoginContext } from './components/SyncModal';
+import type { MentorDiagnosisCardData } from './core/ai/mentorRouter';
+import type { DiagnosisTelemetryPayload, SessionErrorSample } from './core/ai/telemetry';
 import {
   loadByokConfig,
   saveByokConfig,
@@ -75,17 +28,17 @@ import { teacherAudio } from './core/audio/speechEngine';
 import {
   formatFocusForScheme,
   getArticleTopicLabel,
-  PRESET_CORPUS,
   type ArticleItem,
   type CampCategory
-} from './core/corpus/presets';
+} from './core/corpus/meta';
+import { MIXED_ARTICLES } from './core/corpus/mixedCorpus';
 import {
   loadRecentArticleHistory,
   markArticleVisited,
-  pickNextArticle,
+  pickNextArticleFromPool,
   saveRecentArticleHistory,
   type RecentArticleHistory
-} from './core/corpus/shuffleQueue';
+} from './core/corpus/queueCore';
 import {
   diagnoseError,
   getDimensionMeta,
@@ -93,7 +46,18 @@ import {
   type MotorDimKey,
   type PhoneticDimKey
 } from './core/diagnosis/diagnoser';
-import { analyzeSessionKinetics } from './core/diagnosis/kinetics';
+import {
+  BOARD_MIN_ACCURACY,
+  hasPendingCallsign,
+  hasPendingGuestClaim
+} from './core/leaderboard/constants';
+import type {
+  ClinicalRunSummary,
+  GuestStartResult,
+  GuestVerifyState,
+  LeaderboardProfile,
+  PendingGuestClaim
+} from './core/leaderboard/clinicalService';
 import {
   createDefaultArchive,
   createEmptyMotorStats,
@@ -106,17 +70,74 @@ import {
 } from './core/memory/db';
 import { updateCharMemoryOnResult } from './core/memory/srs';
 import type { SessionLogEntry, UserArchive } from './core/memory/types';
-import { parseTextToTokens } from './core/pinyin/encoder';
-import { getScheme, resolveSchemeParam } from './core/schemes/registry';
-import type { SchemeId } from './core/schemes/types';
+import type { TypingToken } from './core/pinyin/encoder';
+import { createPlaceholderTokens } from './core/pinyin/placeholder';
 import {
-  getInitialAuthState,
-  pullAndMergeArchive,
-  pushArchive,
-  saveLastLoginEmail,
-  subscribeAuthChange,
-  type SyncAuthState
-} from './core/sync/syncService';
+  getCachedScheme,
+  loadSchemeById,
+  preloadOtherSchemes,
+  ZRM_SCHEME
+} from './core/schemes/loader';
+import { getSchemeMeta, resolveSchemeParam } from './core/schemes/meta';
+import type { SchemeId, ShuangpinScheme } from './core/schemes/types';
+import {
+  hasStoredSupabaseSession,
+  isSupabaseConfigured
+} from './core/sync/supabaseConfig';
+import type { SyncAuthState } from './core/sync/syncService';
+
+const AiSettingsModal = lazy(() =>
+  import('./components/AiSettingsModal').then((m) => ({ default: m.AiSettingsModal }))
+);
+const ArticleCatalogPopover = lazy(() =>
+  import('./components/ArticleCatalogPopover').then((m) => ({
+    default: m.ArticleCatalogPopover
+  }))
+);
+const ClassroomModal = lazy(() =>
+  import('./components/ClassroomModal').then((m) => ({ default: m.ClassroomModal }))
+);
+const ClinicalCountdownBanner = lazy(() =>
+  import('./components/ClinicalCountdownBanner').then((m) => ({
+    default: m.ClinicalCountdownBanner
+  }))
+);
+const ClinicalResultModal = lazy(() =>
+  import('./components/ClinicalResultModal').then((m) => ({
+    default: m.ClinicalResultModal
+  }))
+);
+const DonateModal = lazy(() =>
+  import('./components/DonateModal').then((m) => ({ default: m.DonateModal }))
+);
+const MemoryModal = lazy(() =>
+  import('./components/MemoryModal').then((m) => ({ default: m.MemoryModal }))
+);
+const MistakeModal = lazy(() =>
+  import('./components/MistakeModal').then((m) => ({ default: m.MistakeModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const ReportCardModal = lazy(() =>
+  import('./components/ReportCardModal').then((m) => ({ default: m.ReportCardModal }))
+);
+const SessionReportModal = lazy(() =>
+  import('./components/SessionReportModal').then((m) => ({
+    default: m.SessionReportModal
+  }))
+);
+const SyncModal = lazy(() =>
+  import('./components/SyncModal').then((m) => ({ default: m.SyncModal }))
+);
+const WeeklyBoardDrawer = lazy(() =>
+  import('./components/WeeklyBoardDrawer').then((m) => ({
+    default: m.WeeklyBoardDrawer
+  }))
+);
 
 const PREF_KEY = 'shuangpin_pulse_prefs_v1';
 
@@ -191,11 +212,11 @@ export default function App() {
   const [archiveReady, setArchiveReady] = useState(false);
   const [byokConfig, setByokConfig] = useState<ByokConfig>(loadByokConfig);
 
-  const [authState, setAuthState] = useState<SyncAuthState>({
-    configured: false,
+  const [authState, setAuthState] = useState<SyncAuthState>(() => ({
+    configured: isSupabaseConfigured(),
     user: null,
     session: null
-  });
+  }));
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
@@ -204,9 +225,7 @@ export default function App() {
   const [practiceMode, setPracticeMode] = useState<'practice' | 'clinical'>(() =>
     initialUrlParams.mode === 'clinical' ? 'clinical' : 'practice'
   );
-  const [clinicalPassage, setClinicalPassage] = useState<ArticleItem | null>(() =>
-    initialUrlParams.mode === 'clinical' ? buildClinicalPassage() : null
-  );
+  const [clinicalPassage, setClinicalPassage] = useState<ArticleItem | null>(null);
   const [clinicalPhase, setClinicalPhase] = useState<'idle' | 'running' | 'finished'>('idle');
   const [clinicalStartPerfMs, setClinicalStartPerfMs] = useState(0);
   const [clinicalRemainingSec, setClinicalRemainingSec] = useState(60);
@@ -225,7 +244,7 @@ export default function App() {
   const [leaderboardProfileLoaded, setLeaderboardProfileLoaded] = useState(false);
   const recentHistoryRef = useRef<RecentArticleHistory>(loadRecentArticleHistory());
   const [currentPresetArticle, setCurrentPresetArticle] = useState<ArticleItem>(() => {
-    const { article, nextRecentIds } = pickNextArticle('mixed', {
+    const { article, nextRecentIds } = pickNextArticleFromPool(MIXED_ARTICLES, {
       recentIds: recentHistoryRef.current.mixed
     });
     recentHistoryRef.current.mixed = nextRecentIds;
@@ -248,20 +267,93 @@ export default function App() {
   const [mentorDiagnosis, setMentorDiagnosis] = useState<MentorDiagnosisCardData | null>(null);
   const [mentorLoading, setMentorLoading] = useState(false);
 
-  const scheme = useMemo(() => getScheme(prefs.schemeId), [prefs.schemeId]);
+  const [loadedSchemes, setLoadedSchemes] = useState<
+    Partial<Record<SchemeId, ShuangpinScheme>>
+  >(() => ({ zrm: ZRM_SCHEME }));
+  const [pinyinReady, setPinyinReady] = useState(false);
+  const parseTextToTokensRef = useRef<
+    ((text: string, scheme: ShuangpinScheme) => TypingToken[]) | null
+  >(null);
+  const pendingKeysRef = useRef<string[]>([]);
+  const soundModeRef = useRef<SoundMode>(prefs.soundMode);
+  soundModeRef.current = prefs.soundMode;
+  const cloudAuthStartedRef = useRef(false);
+  const cloudAuthUnsubRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (loadedSchemes[prefs.schemeId]) return;
+    let active = true;
+    void loadSchemeById(prefs.schemeId).then((loaded) => {
+      if (!active) return;
+      setLoadedSchemes((prev) => (prev[loaded.id] ? prev : { ...prev, [loaded.id]: loaded }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadedSchemes, prefs.schemeId]);
+
+  const scheme = useMemo<ShuangpinScheme>(() => {
+    const cached = loadedSchemes[prefs.schemeId] || getCachedScheme(prefs.schemeId);
+    if (cached) return cached;
+    const meta = getSchemeMeta(prefs.schemeId);
+    return {
+      ...ZRM_SCHEME,
+      id: meta.id,
+      name: meta.name,
+      shortName: meta.shortName,
+      englishName: meta.englishName,
+      usesSemicolon: meta.usesSemicolon
+    };
+  }, [loadedSchemes, prefs.schemeId]);
+
+  useEffect(() => {
+    let active = true;
+    void import('./core/pinyin/encoder').then((mod) => {
+      if (!active) return;
+      parseTextToTokensRef.current = mod.parseTextToTokens;
+      setPinyinReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialUrlParams.mode !== 'clinical' || clinicalPassage) return;
+    let active = true;
+    void import('./core/leaderboard/clinicalService').then(({ buildClinicalPassage }) => {
+      if (!active) return;
+      setClinicalPassage(buildClinicalPassage());
+    });
+    return () => {
+      active = false;
+    };
+  }, [clinicalPassage, initialUrlParams.mode]);
 
   const currentArticle: ArticleItem = useMemo(() => {
     if (practiceMode === 'clinical') {
-      return clinicalPassage || buildClinicalPassage();
+      return clinicalPassage || currentPresetArticle;
     }
     if (customArticle) return customArticle;
     return currentPresetArticle;
   }, [clinicalPassage, currentPresetArticle, customArticle, practiceMode]);
 
-  const tokens = useMemo(
-    () => parseTextToTokens(currentArticle.text, scheme),
-    [currentArticle.text, scheme]
+  const tokenizeText = useCallback(
+    (text: string, targetScheme: ShuangpinScheme): TypingToken[] => {
+      if (parseTextToTokensRef.current) {
+        return parseTextToTokensRef.current(text, targetScheme);
+      }
+      return createPlaceholderTokens(text);
+    },
+    []
   );
+
+  const tokens = useMemo(() => {
+    if (!pinyinReady || !parseTextToTokensRef.current) {
+      return createPlaceholderTokens(currentArticle.text);
+    }
+    return parseTextToTokensRef.current(currentArticle.text, scheme);
+  }, [currentArticle.text, pinyinReady, scheme]);
 
   const findNextHanIdx = useCallback(
     (from: number, tokenList = tokens) => {
@@ -399,7 +491,7 @@ export default function App() {
       // Ignore history API errors
     }
     if (initialUrlParams.schemeId) {
-      showToast(`已切换至「${getScheme(initialUrlParams.schemeId).name}」，直接开始练习`);
+      showToast(`已切换至「${getSchemeMeta(initialUrlParams.schemeId).name}」，直接开始练习`);
     } else if (initialUrlParams.mode === 'clinical') {
       showToast('已进入 60s 压测模式，敲击首键开始计时');
     }
@@ -427,92 +519,134 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [archive, archiveReady]);
 
-  // Initialize Supabase auth & guest-to-cloud silent merge
-  useEffect(() => {
-    if (!archiveReady) return;
-    let unsub = () => {};
+  // Initialize Supabase auth & guest-to-cloud silent merge (lazy & non-blocking)
+  const ensureCloudAuthReady = useCallback(() => {
+    if (!isSupabaseConfigured() || cloudAuthStartedRef.current) return;
+    cloudAuthStartedRef.current = true;
 
-    const syncUser = async (state: SyncAuthState) => {
-      setAuthState(state);
-      if (state.user) {
-        if (state.user.email) {
-          saveLastLoginEmail(state.user.email);
-        }
-        setSyncing(true);
-        const [res, lbRes] = await Promise.all([
-          pullAndMergeArchive(state.user.id, archiveRef.current),
-          fetchLeaderboardProfile(state.user.id)
-        ]);
-        setSyncing(false);
-        if (res.synced) {
-          setArchive(res.archive);
-          setLastSyncedAt(Date.now());
-        }
-        let activeProfile = lbRes.ok ? lbRes.profile : null;
-        if (lbRes.ok) {
-          setLeaderboardProfile(activeProfile);
-        }
-        setLeaderboardProfileLoaded(true);
+    void Promise.all([
+      import('./core/sync/syncService'),
+      import('./core/leaderboard/clinicalService')
+    ]).then(([syncMod, clinicalMod]) => {
+      const syncUser = async (state: SyncAuthState) => {
+        setAuthState(state);
+        if (state.user) {
+          if (state.user.email) {
+            syncMod.saveLastLoginEmail(state.user.email);
+          }
+          setSyncing(true);
+          const [res, lbRes] = await Promise.all([
+            syncMod.pullAndMergeArchive(state.user.id, archiveRef.current),
+            clinicalMod.fetchLeaderboardProfile(state.user.id)
+          ]);
+          setSyncing(false);
+          if (res.synced) {
+            setArchive(res.archive);
+            setLastSyncedAt(Date.now());
+          }
+          let activeProfile = lbRes.ok ? lbRes.profile : null;
+          if (lbRes.ok) {
+            setLeaderboardProfile(activeProfile);
+          }
+          setLeaderboardProfileLoaded(true);
 
-        const pendingCallsign = loadPendingCallsign();
-        const claimOutcome = await executePendingGuestClaim({
-          lockRef: pendingClinicalSubmittingRef
-        });
+          const pendingCallsign = clinicalMod.loadPendingCallsign();
+          const claimOutcome = await clinicalMod.executePendingGuestClaim({
+            lockRef: pendingClinicalSubmittingRef
+          });
 
-        if (pendingCallsign) {
-          clearPendingCallsign();
-          if (!activeProfile?.callsign || claimOutcome.outcome === 'claimed') {
-            const upsertRes = await upsertLeaderboardCallsign({
-              userId: state.user.id,
-              callsign: pendingCallsign,
-              schemeId: schemeIdRef.current,
-              showOnBoard: activeProfile?.show_on_board ?? true
-            });
-            if (upsertRes.ok && upsertRes.profile) {
-              activeProfile = upsertRes.profile;
-              setLeaderboardProfile(upsertRes.profile);
-              setBoardRefreshNonce((n) => n + 1);
+          if (pendingCallsign) {
+            clinicalMod.clearPendingCallsign();
+            if (!activeProfile?.callsign || claimOutcome.outcome === 'claimed') {
+              const upsertRes = await clinicalMod.upsertLeaderboardCallsign({
+                userId: state.user.id,
+                callsign: pendingCallsign,
+                schemeId: schemeIdRef.current,
+                showOnBoard: activeProfile?.show_on_board ?? true
+              });
+              if (upsertRes.ok && upsertRes.profile) {
+                activeProfile = upsertRes.profile;
+                setLeaderboardProfile(upsertRes.profile);
+                setBoardRefreshNonce((n) => n + 1);
+              }
             }
           }
-        }
 
-        if (claimOutcome.outcome === 'claimed') {
-          setBoardRefreshNonce((n) => n + 1);
-          setClinicalSubmitState({ status: 'recorded', eligible: true });
-          setGuestVerifyState({ status: 'idle' });
-          if (!activeProfile?.callsign) {
-            setSyncClaimBanner(
-              '本轮 60s 压测成绩已正式认领！请先设置 2–16 字代号，保存后即刻展示于本周稳健榜。'
-            );
-            setSyncOpen(true);
-            showToast('本轮 60s 成绩已认领，请设置 2–16 字代号以上榜');
-          } else {
-            setSyncClaimBanner(null);
+          if (claimOutcome.outcome === 'claimed') {
+            setBoardRefreshNonce((n) => n + 1);
+            setClinicalSubmitState({ status: 'recorded', eligible: true });
+            setGuestVerifyState({ status: 'idle' });
+            if (!activeProfile?.callsign) {
+              setSyncClaimBanner(
+                '本轮 60s 压测成绩已正式认领！请先设置 2–16 字代号，保存后即刻展示于本周稳健榜。'
+              );
+              setSyncOpen(true);
+              showToast('本轮 60s 成绩已认领，请设置 2–16 字代号以上榜');
+            } else {
+              setSyncClaimBanner(null);
+              showToast(
+                `登录成功，本轮 60s 成绩已以「${activeProfile.callsign}」计入本周稳健榜`
+              );
+            }
+          } else if (claimOutcome.outcome === 'expired') {
             showToast(
-              `登录成功，本轮 60s 成绩已以「${activeProfile.callsign}」计入本周稳健榜`
+              '上一轮认领凭证已过期（15 分钟内有效），再打一轮 60s 即可直接入榜'
             );
+          } else if (claimOutcome.outcome === 'error') {
+            showToast(claimOutcome.result?.error || '认领本轮成绩失败，请稍后重试');
           }
-        } else if (claimOutcome.outcome === 'expired') {
-          showToast(
-            '上一轮认领凭证已过期（15 分钟内有效），再打一轮 60s 即可直接入榜'
-          );
-        } else if (claimOutcome.outcome === 'error') {
-          showToast(claimOutcome.result?.error || '认领本轮成绩失败，请稍后重试');
+        } else {
+          setLeaderboardProfile(null);
+          setLeaderboardProfileLoaded(false);
+          setSyncClaimBanner(null);
         }
-      } else {
-        setLeaderboardProfile(null);
-        setLeaderboardProfileLoaded(false);
-        setSyncClaimBanner(null);
-      }
-    };
+      };
 
-    void getInitialAuthState().then(syncUser);
-    unsub = subscribeAuthChange((nextState) => {
-      void syncUser(nextState);
+      void syncMod.getInitialAuthState().then(syncUser);
+      cloudAuthUnsubRef.current = syncMod.subscribeAuthChange((nextState) => {
+        void syncUser(nextState);
+      });
+    });
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!archiveReady || !isSupabaseConfigured()) return;
+    const shouldAutoInit =
+      hasStoredSupabaseSession() ||
+      hasPendingGuestClaim() ||
+      hasPendingCallsign() ||
+      initialUrlParams.mode === 'clinical';
+    if (!shouldAutoInit) return;
+
+    const scheduleIdle =
+      typeof window.requestIdleCallback === 'function'
+        ? (cb: () => void) => window.requestIdleCallback(cb, { timeout: 2000 })
+        : (cb: () => void) => window.setTimeout(cb, 1000);
+
+    const handle = scheduleIdle(() => {
+      ensureCloudAuthReady();
     });
 
-    return () => unsub();
-  }, [archiveReady]);
+    return () => {
+      if (
+        typeof window.cancelIdleCallback === 'function' &&
+        typeof window.requestIdleCallback === 'function'
+      ) {
+        window.cancelIdleCallback(handle);
+      } else {
+        window.clearTimeout(handle);
+      }
+    };
+  }, [archiveReady, ensureCloudAuthReady, initialUrlParams.mode]);
+
+  useEffect(() => {
+    return () => {
+      if (cloudAuthUnsubRef.current) {
+        cloudAuthUnsubRef.current();
+        cloudAuthUnsubRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
@@ -600,26 +734,49 @@ export default function App() {
 
   const loadCategory = useCallback(
     (cat: CampCategory) => {
-      const { article, nextRecentIds } = pickNextArticle(cat, {
-        currentId: currentPresetArticle.id,
-        currentTopic: currentPresetArticle.topic,
-        recentIds: recentHistoryRef.current[cat] || []
-      });
-      recentHistoryRef.current[cat] = nextRecentIds;
-      saveRecentArticleHistory(recentHistoryRef.current);
+      const applyArticle = (article: ArticleItem, nextRecentIds: string[]) => {
+        recentHistoryRef.current[cat] = nextRecentIds;
+        saveRecentArticleHistory(recentHistoryRef.current);
+        if (cat === 'mixed') {
+          setRecentMixedIds(nextRecentIds);
+        }
+
+        setPracticeMode('practice');
+        setCustomArticle(null);
+        setCoachBanner(null);
+        setCurrentCategory(cat);
+        setCurrentPresetArticle(article);
+        const nextTokens = tokenizeText(article.text, scheme);
+        resetTypingState(nextTokens);
+      };
+
       if (cat === 'mixed') {
-        setRecentMixedIds(nextRecentIds);
+        const { article, nextRecentIds } = pickNextArticleFromPool(MIXED_ARTICLES, {
+          currentId: currentPresetArticle.id,
+          currentTopic: currentPresetArticle.topic,
+          recentIds: recentHistoryRef.current.mixed || []
+        });
+        applyArticle(article, nextRecentIds);
+        return;
       }
 
-      setPracticeMode('practice');
-      setCustomArticle(null);
-      setCoachBanner(null);
-      setCurrentCategory(cat);
-      setCurrentPresetArticle(article);
-      const nextTokens = parseTextToTokens(article.text, scheme);
-      resetTypingState(nextTokens);
+      void import('./core/corpus/campCorpus').then(({ SPECIALIZED_CORPUS }) => {
+        const pool = SPECIALIZED_CORPUS[cat] || MIXED_ARTICLES;
+        const { article, nextRecentIds } = pickNextArticleFromPool(pool, {
+          currentId: currentPresetArticle.id,
+          currentTopic: currentPresetArticle.topic,
+          recentIds: recentHistoryRef.current[cat] || []
+        });
+        applyArticle(article, nextRecentIds);
+      });
     },
-    [currentPresetArticle.id, currentPresetArticle.topic, resetTypingState, scheme]
+    [
+      currentPresetArticle.id,
+      currentPresetArticle.topic,
+      resetTypingState,
+      scheme,
+      tokenizeText
+    ]
   );
 
   const handleSelectMixedArticle = useCallback(
@@ -635,46 +792,63 @@ export default function App() {
       setCurrentCategory('mixed');
       setCurrentPresetArticle(article);
       setCatalogOpen(false);
-      resetTypingState(parseTextToTokens(article.text, scheme));
+      resetTypingState(tokenizeText(article.text, scheme));
     },
-    [resetTypingState, scheme]
+    [resetTypingState, scheme, tokenizeText]
   );
 
   const enterClinicalMode = useCallback(
     (freshPassage = true) => {
-      const passage =
-        freshPassage || !clinicalPassage ? buildClinicalPassage() : clinicalPassage;
-      setPracticeMode('clinical');
-      setClinicalPassage(passage);
-      setCustomArticle(null);
-      setCoachBanner(null);
-      setWeeklyBoardOpen(false);
-      const nextTokens = parseTextToTokens(passage.text, scheme);
-      resetTypingState(nextTokens);
+      ensureCloudAuthReady();
+      const applyPassage = (passage: ArticleItem) => {
+        setPracticeMode('clinical');
+        setClinicalPassage(passage);
+        setCustomArticle(null);
+        setCoachBanner(null);
+        setWeeklyBoardOpen(false);
+        const nextTokens = tokenizeText(passage.text, scheme);
+        resetTypingState(nextTokens);
+      };
+
+      if (!freshPassage && clinicalPassage) {
+        applyPassage(clinicalPassage);
+        return;
+      }
+
+      void import('./core/leaderboard/clinicalService').then(
+        ({ buildClinicalPassage }) => {
+          applyPassage(buildClinicalPassage());
+        }
+      );
     },
-    [clinicalPassage, resetTypingState, scheme]
+    [clinicalPassage, ensureCloudAuthReady, resetTypingState, scheme, tokenizeText]
   );
 
   const exitClinicalMode = useCallback(() => {
     setPracticeMode('practice');
-    resetTypingState(parseTextToTokens(currentPresetArticle.text, scheme));
-  }, [currentPresetArticle.text, resetTypingState, scheme]);
+    resetTypingState(tokenizeText(currentPresetArticle.text, scheme));
+  }, [currentPresetArticle.text, resetTypingState, scheme, tokenizeText]);
 
   const handleSelectScheme = useCallback(
     (id: SchemeId) => {
-      const nextScheme = getScheme(id);
       setPrefs((p) => ({ ...p, schemeId: id, hasSelectedScheme: true }));
       setShowOnboarding(false);
-      const nextTokens = parseTextToTokens(currentArticle.text, nextScheme);
-      resetTypingState(nextTokens);
-      showToast(`已切换至「${nextScheme.name}」`);
+      void loadSchemeById(id).then((nextScheme) => {
+        setLoadedSchemes((prev) =>
+          prev[nextScheme.id] ? prev : { ...prev, [nextScheme.id]: nextScheme }
+        );
+        const nextTokens = tokenizeText(currentArticle.text, nextScheme);
+        resetTypingState(nextTokens);
+        showToast(`已切换至「${nextScheme.name}」`);
+      });
     },
-    [currentArticle.text, resetTypingState, showToast]
+    [currentArticle.text, resetTypingState, showToast, tokenizeText]
   );
 
   const handleRunTargetedTraining = useCallback(async () => {
     setAiLoading(true);
     try {
+      const { generateTargetedTraining } = await import('./core/ai/router');
       const response = await generateTargetedTraining({
         archive: archiveRef.current,
         scheme,
@@ -718,7 +892,7 @@ export default function App() {
         }));
       }
 
-      const nextTokens = parseTextToTokens(nextArticle.text, scheme);
+      const nextTokens = tokenizeText(nextArticle.text, scheme);
       resetTypingState(nextTokens);
       setProfileOpen(false);
       setReportOpen(false);
@@ -754,6 +928,13 @@ export default function App() {
       const target = tokens[cursorIdx];
       if (!target || !target.isHan) return;
 
+      if (!pinyinReady || !target.code) {
+        if (pendingKeysRef.current.length < 20) {
+          pendingKeysRef.current.push(key);
+        }
+        return;
+      }
+
       if (sessionStartRef.current === 0) {
         sessionStartRef.current = performance.now();
       }
@@ -765,32 +946,38 @@ export default function App() {
         setClinicalPhase('running');
         setClinicalRemainingSec(60);
         if (authState.user) {
-          const p = startClinicalSession(scheme.id).then((res) => {
-            if (res.ok && res.sessionId) {
-              clinicalSessionIdRef.current = res.sessionId;
-              clinicalServerStartedAtRef.current = Date.now();
-            }
-            return res;
-          });
+          const p = import('./core/leaderboard/clinicalService').then(
+            ({ startClinicalSession }) =>
+              startClinicalSession(scheme.id).then((res) => {
+                if (res.ok && res.sessionId) {
+                  clinicalSessionIdRef.current = res.sessionId;
+                  clinicalServerStartedAtRef.current = Date.now();
+                }
+                return res;
+              })
+          );
           clinicalStartPromiseRef.current = p;
         } else if (authState.configured) {
           const runSeq = clinicalRunSeqRef.current;
-          const p = startGuestClinicalSession(scheme.id).then((res) => {
-            if (
-              clinicalRunSeqRef.current === runSeq &&
-              res.ok &&
-              res.sessionId &&
-              res.claimToken
-            ) {
-              guestSessionRef.current = {
-                sessionId: res.sessionId,
-                claimToken: res.claimToken,
-                weekKey: res.weekKey
-              };
-              clinicalServerStartedAtRef.current = Date.now();
-            }
-            return res;
-          });
+          const p = import('./core/leaderboard/clinicalService').then(
+            ({ startGuestClinicalSession }) =>
+              startGuestClinicalSession(scheme.id).then((res) => {
+                if (
+                  clinicalRunSeqRef.current === runSeq &&
+                  res.ok &&
+                  res.sessionId &&
+                  res.claimToken
+                ) {
+                  guestSessionRef.current = {
+                    sessionId: res.sessionId,
+                    claimToken: res.claimToken,
+                    weekKey: res.weekKey
+                  };
+                  clinicalServerStartedAtRef.current = Date.now();
+                }
+                return res;
+              })
+          );
           guestStartPromiseRef.current = p;
         }
       }
@@ -977,9 +1164,12 @@ export default function App() {
           };
 
           if (finished && authState.user) {
-            void pushArchive(authState.user.id, updated).then((ok) => {
-              if (ok) setLastSyncedAt(Date.now());
-            });
+            const userId = authState.user.id;
+            void import('./core/sync/syncService').then(({ pushArchive }) =>
+              pushArchive(userId, updated).then((ok) => {
+                if (ok) setLastSyncedAt(Date.now());
+              })
+            );
           }
 
           return updated;
@@ -1014,28 +1204,36 @@ export default function App() {
           setIsSessionFinished(true);
           triggerZen(false);
           setReportOpen(true);
-
-          const kinetics = analyzeSessionKinetics(nextChars);
-          const telemetryPayload = buildDiagnosisTelemetry({
-            archive: archiveRef.current,
-            scheme,
-            wpm,
-            acc,
-            charCount: nextChars.length,
-            wrongCount: sessionMetrics.wrong,
-            kinetics,
-            errorSamples: sessionErrorSamplesRef.current,
-            now
-          });
-          setMentorTelemetry(telemetryPayload);
+          setMentorTelemetry(null);
           setMentorDiagnosis(null);
           setMentorLoading(true);
-          void runMentorDiagnosis({
-            telemetry: telemetryPayload,
-            scheme,
-            byokConfig,
-            accessToken: authState.session?.access_token
-          })
+
+          void Promise.all([
+            import('./core/diagnosis/kinetics'),
+            import('./core/ai/telemetry'),
+            import('./core/ai/mentorRouter')
+          ])
+            .then(([kineticsMod, telemetryMod, mentorMod]) => {
+              const kinetics = kineticsMod.analyzeSessionKinetics(nextChars);
+              const telemetryPayload = telemetryMod.buildDiagnosisTelemetry({
+                archive: archiveRef.current,
+                scheme,
+                wpm,
+                acc,
+                charCount: nextChars.length,
+                wrongCount: sessionMetrics.wrong,
+                kinetics,
+                errorSamples: sessionErrorSamplesRef.current,
+                now
+              });
+              setMentorTelemetry(telemetryPayload);
+              return mentorMod.runMentorDiagnosis({
+                telemetry: telemetryPayload,
+                scheme,
+                byokConfig,
+                accessToken: authState.session?.access_token
+              });
+            })
             .then((card) => {
               setMentorDiagnosis(card);
             })
@@ -1186,6 +1384,7 @@ export default function App() {
       flashKey,
       inputBuffer,
       isSessionFinished,
+      pinyinReady,
       practiceMode,
       prefs.soundMode,
       scheme,
@@ -1195,6 +1394,16 @@ export default function App() {
       wrongIndices
     ]
   );
+
+  useEffect(() => {
+    if (!pinyinReady || pendingKeysRef.current.length === 0) return;
+    const currentTok = tokens[cursorIdx];
+    if (!currentTok || !currentTok.isHan || !currentTok.code) return;
+    const queued = pendingKeysRef.current.splice(0, pendingKeysRef.current.length);
+    for (const k of queued) {
+      handleLetterKey(k);
+    }
+  }, [cursorIdx, handleLetterKey, pinyinReady, tokens]);
 
   const cycleHintMode = useCallback(() => {
     const order: HintMode[] = ['hidden', 'current', 'all'];
@@ -1236,17 +1445,22 @@ export default function App() {
     teacherAudio.stop();
     playCompletionChime(prefs.soundMode);
 
+    const [clinicalMod, syncMod] = await Promise.all([
+      import('./core/leaderboard/clinicalService'),
+      import('./core/sync/syncService')
+    ]);
+
     const stats = clinicalStatsRef.current;
     const totalTried = stats.correct + stats.wrong;
     const accuracy =
       totalTried > 0 ? Number(((stats.correct / totalTried) * 100).toFixed(2)) : 0;
     const wpm = Number(stats.charCount.toFixed(1));
-    const telemetry = computeIkiTelemetry(
+    const telemetry = clinicalMod.computeIkiTelemetry(
       telemetryRef.current.intervals,
       telemetryRef.current.blurCount
     );
     const now = Date.now();
-    const weekKey = getCurrentShanghaiWeekKey(new Date(now));
+    const weekKey = clinicalMod.getCurrentShanghaiWeekKey(new Date(now));
 
     const summary: ClinicalRunSummary = {
       schemeId: scheme.id,
@@ -1285,7 +1499,7 @@ export default function App() {
           dailyHistory: nextDailyHistory
         };
         if (authState.user) {
-          void pushArchive(authState.user.id, updated).then((ok) => {
+          void syncMod.pushArchive(authState.user.id, updated).then((ok) => {
             if (ok) setLastSyncedAt(Date.now());
           });
         }
@@ -1338,7 +1552,7 @@ export default function App() {
         }
       }
 
-      const finishRes = await finishGuestClinicalSession({
+      const finishRes = await clinicalMod.finishGuestClinicalSession({
         sessionId: guestSession.sessionId,
         claimToken: guestSession.claimToken,
         wpm,
@@ -1361,7 +1575,7 @@ export default function App() {
           charCount: stats.charCount,
           claimExpiresAt: finishRes.claimExpiresAt
         };
-        savePendingGuestClaim(claim);
+        clinicalMod.savePendingGuestClaim(claim);
         setGuestVerifyState({ status: 'verified', claim });
       } else {
         setGuestVerifyState({
@@ -1409,7 +1623,7 @@ export default function App() {
       }
     }
 
-    const submitRes = await submitClinicalSession({
+    const submitRes = await clinicalMod.submitClinicalSession({
       sessionId,
       wpm,
       accuracy,
@@ -1527,17 +1741,42 @@ export default function App() {
     };
   }, []);
 
+  // Idle pre-warm for active sound pack, secondary schemes, and specialized camps after load
   useEffect(() => {
-    void preloadSoundPack(prefs.soundMode);
-  }, [prefs.soundMode]);
+    const prewarm = () => {
+      const scheduleIdle =
+        typeof window.requestIdleCallback === 'function'
+          ? (cb: () => void) => window.requestIdleCallback(cb, { timeout: 3000 })
+          : (cb: () => void) => window.setTimeout(cb, 2500);
 
-  // Synchronously unlock Web Audio + Web Speech on first pointerdown / touchstart (iOS Safari & WeChat)
+      scheduleIdle(() => {
+        if (soundModeRef.current !== 'mute') {
+          void preloadSoundPack(soundModeRef.current);
+        }
+        preloadOtherSchemes(schemeIdRef.current);
+        void import('./core/corpus/campCorpus');
+      });
+    };
+
+    if (document.readyState === 'complete') {
+      prewarm();
+      return;
+    }
+    window.addEventListener('load', prewarm, { once: true });
+    return () => window.removeEventListener('load', prewarm);
+  }, []);
+
+  // Synchronously unlock Web Audio + Web Speech on first user gesture and preload active sound pack
   useEffect(() => {
     const handleFirstGesture = () => {
       unlockAudioContext();
       teacherAudio.unlock();
+      if (soundModeRef.current !== 'mute') {
+        void preloadSoundPack(soundModeRef.current);
+      }
       window.removeEventListener('pointerdown', handleFirstGesture, true);
       window.removeEventListener('touchstart', handleFirstGesture, true);
+      window.removeEventListener('keydown', handleFirstGesture, true);
     };
     window.addEventListener('pointerdown', handleFirstGesture, {
       capture: true,
@@ -1547,9 +1786,14 @@ export default function App() {
       capture: true,
       passive: true
     });
+    window.addEventListener('keydown', handleFirstGesture, {
+      capture: true,
+      passive: true
+    });
     return () => {
       window.removeEventListener('pointerdown', handleFirstGesture, true);
       window.removeEventListener('touchstart', handleFirstGesture, true);
+      window.removeEventListener('keydown', handleFirstGesture, true);
     };
   }, []);
 
@@ -1721,6 +1965,7 @@ export default function App() {
   const handleManualSync = useCallback(async () => {
     if (!authState.user) return;
     setSyncing(true);
+    const { pullAndMergeArchive } = await import('./core/sync/syncService');
     const res = await pullAndMergeArchive(authState.user.id, archive);
     setSyncing(false);
     if (res.synced) {
@@ -1762,11 +2007,12 @@ export default function App() {
 
   const openSyncModal = useCallback(
     (context: LoginContext = 'default', claimCtx: LoginClaimContext | null = null) => {
+      ensureCloudAuthReady();
       setSyncLoginContext(context);
       setSyncClaimContext(claimCtx);
       setSyncOpen(true);
     },
-    []
+    [ensureCloudAuthReady]
   );
 
   return (
@@ -1796,7 +2042,10 @@ export default function App() {
         onOpenMemory={() => setMemoryOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenMistake={() => setMistakeOpen(true)}
-        onOpenWeeklyBoard={() => setWeeklyBoardOpen(true)}
+        onOpenWeeklyBoard={() => {
+          ensureCloudAuthReady();
+          setWeeklyBoardOpen(true);
+        }}
         onOpenSync={() => openSyncModal('default')}
         onOpenDonate={() => setDonateOpen(true)}
       />
@@ -1824,14 +2073,18 @@ export default function App() {
                   ▾
                 </span>
               </button>
-              <ArticleCatalogPopover
-                open={catalogOpen}
-                articles={PRESET_CORPUS.mixed}
-                currentArticleId={currentArticle.id}
-                visitedIds={recentMixedIds}
-                onSelectArticle={handleSelectMixedArticle}
-                onClose={() => setCatalogOpen(false)}
-              />
+              {catalogOpen && (
+                <Suspense fallback={null}>
+                  <ArticleCatalogPopover
+                    open={catalogOpen}
+                    articles={MIXED_ARTICLES}
+                    currentArticleId={currentArticle.id}
+                    visitedIds={recentMixedIds}
+                    onSelectArticle={handleSelectMixedArticle}
+                    onClose={() => setCatalogOpen(false)}
+                  />
+                </Suspense>
+              )}
             </div>
           ) : (
             <>
@@ -1901,13 +2154,15 @@ export default function App() {
       </div>
 
       {practiceMode === 'clinical' && (
-        <ClinicalCountdownBanner
-          phase={clinicalPhase}
-          startPerfMs={clinicalStartPerfMs}
-          wpm={sessionMetrics.wpm}
-          acc={sessionMetrics.acc}
-          doneHan={doneHan}
-        />
+        <Suspense fallback={null}>
+          <ClinicalCountdownBanner
+            phase={clinicalPhase}
+            startPerfMs={clinicalStartPerfMs}
+            wpm={sessionMetrics.wpm}
+            acc={sessionMetrics.acc}
+            doneHan={doneHan}
+          />
+        </Suspense>
       )}
 
       {coachBanner && (
@@ -2065,275 +2320,329 @@ export default function App() {
         </details>
       </footer>
 
-      <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
+      {donateOpen && (
+        <Suspense fallback={null}>
+          <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
+        </Suspense>
+      )}
 
-      <OnboardingModal
-        open={showOnboarding}
-        currentSchemeId={prefs.schemeId}
-        onSelectScheme={handleSelectScheme}
-      />
+      {showOnboarding && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            open={showOnboarding}
+            currentSchemeId={prefs.schemeId}
+            onSelectScheme={handleSelectScheme}
+          />
+        </Suspense>
+      )}
 
-      <SessionReportModal
-        open={reportOpen}
-        wpm={sessionMetrics.wpm}
-        acc={sessionMetrics.acc}
-        wrongCount={sessionMetrics.wrong}
-        wrongChars={sessionMetrics.wrongChars}
-        slowChars={slowChars}
-        telemetry={mentorTelemetry}
-        mentorDiagnosis={mentorDiagnosis}
-        mentorLoading={mentorLoading}
-        onClose={() => setReportOpen(false)}
-        onNextArticle={() => loadCategory(currentCategory)}
-        onRestart={() => resetTypingState()}
-        onRunTargetedTraining={() => void handleRunTargetedTraining()}
-        onStartTargetedDrill={(text, title = 'V3 靶向强化短文', focus = '9 维弱点定向训练') => {
-          const item: ArticleItem = {
-            id: `mentor-drill-${Date.now()}`,
-            topic: 'tech',
-            topicLabel: 'V3 靶向',
-            title,
-            focus,
-            text
-          };
-          setPracticeMode('practice');
-          setCustomArticle(item);
-          setCoachBanner(null);
-          resetTypingState(parseTextToTokens(text, scheme));
-          showToast('已载入 V3 靶向强化短文');
-        }}
-        onApplyExternalDiagnosis={(ext) => {
-          setMentorDiagnosis((prev) => ({
-            source: 'l3_local',
-            sourceBadge: 'L4 · 外部 AI 问诊导入',
-            rootCauseAnalysis:
-              ext.rootCauseAnalysis ||
-              prev?.rootCauseAnalysis ||
-              '已载入外部 AI 深度诊断短文。',
-            fixTips:
-              ext.fixTips && ext.fixTips.length > 0
-                ? ext.fixTips
-                : prev?.fixTips || [],
-            targetedDrillText: ext.targetedDrillText
-          }));
-        }}
-        onOpenAiSettings={() => {
-          setReportOpen(false);
-          setAiUnavailableNotice(null);
-          setAiSettingsTab('byok');
-          setAiSettingsOpen(true);
-        }}
-        onExportImage={() => {
-          setReportOpen(false);
-          setPosterOpen(true);
-        }}
-        onToast={showToast}
-      />
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <SessionReportModal
+            open={reportOpen}
+            wpm={sessionMetrics.wpm}
+            acc={sessionMetrics.acc}
+            wrongCount={sessionMetrics.wrong}
+            wrongChars={sessionMetrics.wrongChars}
+            slowChars={slowChars}
+            telemetry={mentorTelemetry}
+            mentorDiagnosis={mentorDiagnosis}
+            mentorLoading={mentorLoading}
+            onClose={() => setReportOpen(false)}
+            onNextArticle={() => loadCategory(currentCategory)}
+            onRestart={() => resetTypingState()}
+            onRunTargetedTraining={() => void handleRunTargetedTraining()}
+            onStartTargetedDrill={(text, title = 'V3 靶向强化短文', focus = '9 维弱点定向训练') => {
+              const item: ArticleItem = {
+                id: `mentor-drill-${Date.now()}`,
+                topic: 'tech',
+                topicLabel: 'V3 靶向',
+                title,
+                focus,
+                text
+              };
+              setPracticeMode('practice');
+              setCustomArticle(item);
+              setCoachBanner(null);
+              resetTypingState(tokenizeText(text, scheme));
+              showToast('已载入 V3 靶向强化短文');
+            }}
+            onApplyExternalDiagnosis={(ext) => {
+              setMentorDiagnosis((prev) => ({
+                source: 'l3_local',
+                sourceBadge: 'L4 · 外部 AI 问诊导入',
+                rootCauseAnalysis:
+                  ext.rootCauseAnalysis ||
+                  prev?.rootCauseAnalysis ||
+                  '已载入外部 AI 深度诊断短文。',
+                fixTips:
+                  ext.fixTips && ext.fixTips.length > 0
+                    ? ext.fixTips
+                    : prev?.fixTips || [],
+                targetedDrillText: ext.targetedDrillText
+              }));
+            }}
+            onOpenAiSettings={() => {
+              setReportOpen(false);
+              setAiUnavailableNotice(null);
+              setAiSettingsTab('byok');
+              setAiSettingsOpen(true);
+            }}
+            onExportImage={() => {
+              setReportOpen(false);
+              setPosterOpen(true);
+            }}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
-      <ProfileModal
-        open={profileOpen}
-        archive={archive}
-        scheme={scheme}
-        isSignedIn={Boolean(authState.user)}
-        onClose={() => setProfileOpen(false)}
-        onJumpCamp={(cat) => {
-          setProfileOpen(false);
-          loadCategory(cat);
-        }}
-        onResetProfile={() => {
-          setArchive((prev) => ({
-            ...prev,
-            updatedAt: Date.now(),
-            phoneticDiagStats: createDefaultArchive().phoneticDiagStats,
-            motorDiagStatsByScheme: {
-              ...prev.motorDiagStatsByScheme,
-              [scheme.id]: createEmptyMotorStats()
-            },
-            keyStatsByScheme: {
-              ...prev.keyStatsByScheme,
-              [scheme.id]: {}
-            }
-          }));
-          showToast(`已清空 ${scheme.name} 诊断统计`);
-        }}
-        onGoAi={() => void handleRunTargetedTraining()}
-        onExportImage={() => {
-          setProfileOpen(false);
-          setPosterOpen(true);
-        }}
-        onOpenSync={() => {
-          setProfileOpen(false);
-          openSyncModal('backup');
-        }}
-      />
+      {profileOpen && (
+        <Suspense fallback={null}>
+          <ProfileModal
+            open={profileOpen}
+            archive={archive}
+            scheme={scheme}
+            isSignedIn={Boolean(authState.user)}
+            onClose={() => setProfileOpen(false)}
+            onJumpCamp={(cat) => {
+              setProfileOpen(false);
+              loadCategory(cat);
+            }}
+            onResetProfile={() => {
+              setArchive((prev) => ({
+                ...prev,
+                updatedAt: Date.now(),
+                phoneticDiagStats: createDefaultArchive().phoneticDiagStats,
+                motorDiagStatsByScheme: {
+                  ...prev.motorDiagStatsByScheme,
+                  [scheme.id]: createEmptyMotorStats()
+                },
+                keyStatsByScheme: {
+                  ...prev.keyStatsByScheme,
+                  [scheme.id]: {}
+                }
+              }));
+              showToast(`已清空 ${scheme.name} 诊断统计`);
+            }}
+            onGoAi={() => void handleRunTargetedTraining()}
+            onExportImage={() => {
+              setProfileOpen(false);
+              setPosterOpen(true);
+            }}
+            onOpenSync={() => {
+              setProfileOpen(false);
+              openSyncModal('backup');
+            }}
+          />
+        </Suspense>
+      )}
 
-      <MemoryModal
-        open={memoryOpen}
-        archive={archive}
-        isSignedIn={Boolean(authState.user)}
-        onClose={() => setMemoryOpen(false)}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
-        onOpenSync={() => {
-          setMemoryOpen(false);
-          openSyncModal('backup');
-        }}
-      />
+      {memoryOpen && (
+        <Suspense fallback={null}>
+          <MemoryModal
+            open={memoryOpen}
+            archive={archive}
+            isSignedIn={Boolean(authState.user)}
+            onClose={() => setMemoryOpen(false)}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onOpenSync={() => {
+              setMemoryOpen(false);
+              openSyncModal('backup');
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ClassroomModal
-        open={classroomOpen}
-        scheme={scheme}
-        onClose={() => setClassroomOpen(false)}
-      />
+      {classroomOpen && (
+        <Suspense fallback={null}>
+          <ClassroomModal
+            open={classroomOpen}
+            scheme={scheme}
+            onClose={() => setClassroomOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <MistakeModal
-        open={mistakeOpen}
-        customMistakes={archive.customMistakes}
-        onClose={() => setMistakeOpen(false)}
-        onAddMistakes={(words) => {
-          setArchive((prev) => {
-            const next = [...prev.customMistakes];
-            for (const w of words) {
-              if (!next.includes(w)) next.unshift(w);
-            }
-            return { ...prev, updatedAt: Date.now(), customMistakes: next };
-          });
-        }}
-        onRemoveMistake={(idx) => {
-          setArchive((prev) => {
-            const next = [...prev.customMistakes];
-            next.splice(idx, 1);
-            return { ...prev, updatedAt: Date.now(), customMistakes: next };
-          });
-        }}
-      />
+      {mistakeOpen && (
+        <Suspense fallback={null}>
+          <MistakeModal
+            open={mistakeOpen}
+            customMistakes={archive.customMistakes}
+            onClose={() => setMistakeOpen(false)}
+            onAddMistakes={(words) => {
+              setArchive((prev) => {
+                const next = [...prev.customMistakes];
+                for (const w of words) {
+                  if (!next.includes(w)) next.unshift(w);
+                }
+                return { ...prev, updatedAt: Date.now(), customMistakes: next };
+              });
+            }}
+            onRemoveMistake={(idx) => {
+              setArchive((prev) => {
+                const next = [...prev.customMistakes];
+                next.splice(idx, 1);
+                return { ...prev, updatedAt: Date.now(), customMistakes: next };
+              });
+            }}
+          />
+        </Suspense>
+      )}
 
-      <AiSettingsModal
-        open={aiSettingsOpen}
-        initialTab={aiSettingsTab}
-        unavailableNotice={aiUnavailableNotice}
-        byokConfig={byokConfig}
-        archive={archive}
-        scheme={scheme}
-        onClose={() => {
-          setAiSettingsOpen(false);
-          setAiUnavailableNotice(null);
-        }}
-        onSaveByok={(cfg) => {
-          setByokConfig(cfg);
-          saveByokConfig(cfg);
-        }}
-        onLoadCustomText={(text) => {
-          const item: ArticleItem = {
-            id: `custom-${Date.now()}`,
-            topic: 'tech',
-            topicLabel: '自定义导入',
-            title: '自定义导入特训',
-            focus: `本地确定性${scheme.name}解析`,
-            text
-          };
-          setCustomArticle(item);
-          setCoachBanner(null);
-          resetTypingState(parseTextToTokens(text, scheme));
-          showToast('自定义短文已载入打字区');
-        }}
-        onRunTargetedAfterSave={() => void handleRunTargetedTraining()}
-        onToast={showToast}
-      />
+      {aiSettingsOpen && (
+        <Suspense fallback={null}>
+          <AiSettingsModal
+            open={aiSettingsOpen}
+            initialTab={aiSettingsTab}
+            unavailableNotice={aiUnavailableNotice}
+            byokConfig={byokConfig}
+            archive={archive}
+            scheme={scheme}
+            onClose={() => {
+              setAiSettingsOpen(false);
+              setAiUnavailableNotice(null);
+            }}
+            onSaveByok={(cfg) => {
+              setByokConfig(cfg);
+              saveByokConfig(cfg);
+            }}
+            onLoadCustomText={(text) => {
+              const item: ArticleItem = {
+                id: `custom-${Date.now()}`,
+                topic: 'tech',
+                topicLabel: '自定义导入',
+                title: '自定义导入特训',
+                focus: `本地确定性${scheme.name}解析`,
+                text
+              };
+              setCustomArticle(item);
+              setCoachBanner(null);
+              resetTypingState(tokenizeText(text, scheme));
+              showToast('自定义短文已载入打字区');
+            }}
+            onRunTargetedAfterSave={() => void handleRunTargetedTraining()}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
-      <SyncModal
-        open={syncOpen}
-        authState={authState}
-        schemeId={prefs.schemeId}
-        leaderboardProfile={leaderboardProfile}
-        leaderboardProfileLoaded={leaderboardProfileLoaded}
-        onProfileSaved={(nextProfile) => {
-          setLeaderboardProfile(nextProfile);
-          setSyncClaimBanner(null);
-          setBoardRefreshNonce((n) => n + 1);
-        }}
-        syncing={syncing}
-        lastSyncedAt={lastSyncedAt}
-        onClose={() => {
-          setSyncOpen(false);
-          setSyncClaimBanner(null);
-        }}
-        onManualSync={() => void handleManualSync()}
-        onOpenBoard={() => {
-          setSyncOpen(false);
-          setSyncClaimBanner(null);
-          setWeeklyBoardOpen(true);
-        }}
-        onToast={showToast}
-        claimBanner={syncClaimBanner}
-        loginContext={syncLoginContext}
-        claimContext={syncClaimContext}
-      />
+      {syncOpen && (
+        <Suspense fallback={null}>
+          <SyncModal
+            open={syncOpen}
+            authState={authState}
+            schemeId={prefs.schemeId}
+            leaderboardProfile={leaderboardProfile}
+            leaderboardProfileLoaded={leaderboardProfileLoaded}
+            onProfileSaved={(nextProfile) => {
+              setLeaderboardProfile(nextProfile);
+              setSyncClaimBanner(null);
+              setBoardRefreshNonce((n) => n + 1);
+            }}
+            syncing={syncing}
+            lastSyncedAt={lastSyncedAt}
+            onClose={() => {
+              setSyncOpen(false);
+              setSyncClaimBanner(null);
+            }}
+            onManualSync={() => void handleManualSync()}
+            onOpenBoard={() => {
+              setSyncOpen(false);
+              setSyncClaimBanner(null);
+              ensureCloudAuthReady();
+              setWeeklyBoardOpen(true);
+            }}
+            onToast={showToast}
+            claimBanner={syncClaimBanner}
+            loginContext={syncLoginContext}
+            claimContext={syncClaimContext}
+          />
+        </Suspense>
+      )}
 
-      <ReportCardModal
-        open={posterOpen}
-        archive={archive}
-        scheme={scheme}
-        onClose={() => setPosterOpen(false)}
-        onToast={showToast}
-      />
+      {posterOpen && (
+        <Suspense fallback={null}>
+          <ReportCardModal
+            open={posterOpen}
+            archive={archive}
+            scheme={scheme}
+            onClose={() => setPosterOpen(false)}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
-      <ClinicalResultModal
-        open={clinicalResultOpen}
-        result={clinicalResult}
-        schemeName={scheme.name}
-        isSignedIn={Boolean(authState.user)}
-        userId={authState.user?.id || null}
-        submitState={clinicalSubmitState}
-        guestVerifyState={guestVerifyState}
-        profile={leaderboardProfile}
-        profileLoaded={leaderboardProfileLoaded}
-        onProfileSaved={(nextProfile) => {
-          setLeaderboardProfile(nextProfile);
-          setBoardRefreshNonce((n) => n + 1);
-        }}
-        onOpenSync={() => {
-          setClinicalResultOpen(false);
-          openSyncModal('default');
-        }}
-        onClaimAndOpenSync={(claim, predictedRank) => {
-          savePendingGuestClaim(claim);
-          setClinicalResultOpen(false);
-          openSyncModal('claim', {
-            wpm: claim.wpm,
-            accuracy: claim.accuracy,
-            predictedRank,
-            claimExpiresAt: claim.claimExpiresAt
-          });
-        }}
-        onOpenBoard={() => {
-          setClinicalResultOpen(false);
-          setWeeklyBoardOpen(true);
-        }}
-        onRetry={() => enterClinicalMode(true)}
-        onExitClinical={exitClinicalMode}
-        onClose={() => setClinicalResultOpen(false)}
-        onToast={showToast}
-      />
+      {clinicalResultOpen && (
+        <Suspense fallback={null}>
+          <ClinicalResultModal
+            open={clinicalResultOpen}
+            result={clinicalResult}
+            schemeName={scheme.name}
+            isSignedIn={Boolean(authState.user)}
+            userId={authState.user?.id || null}
+            submitState={clinicalSubmitState}
+            guestVerifyState={guestVerifyState}
+            profile={leaderboardProfile}
+            profileLoaded={leaderboardProfileLoaded}
+            onProfileSaved={(nextProfile) => {
+              setLeaderboardProfile(nextProfile);
+              setBoardRefreshNonce((n) => n + 1);
+            }}
+            onOpenSync={() => {
+              setClinicalResultOpen(false);
+              openSyncModal('default');
+            }}
+            onClaimAndOpenSync={(claim, predictedRank) => {
+              void import('./core/leaderboard/clinicalService').then(
+                ({ savePendingGuestClaim }) => {
+                  savePendingGuestClaim(claim);
+                }
+              );
+              setClinicalResultOpen(false);
+              openSyncModal('claim', {
+                wpm: claim.wpm,
+                accuracy: claim.accuracy,
+                predictedRank,
+                claimExpiresAt: claim.claimExpiresAt
+              });
+            }}
+            onOpenBoard={() => {
+              setClinicalResultOpen(false);
+              ensureCloudAuthReady();
+              setWeeklyBoardOpen(true);
+            }}
+            onRetry={() => enterClinicalMode(true)}
+            onExitClinical={exitClinicalMode}
+            onClose={() => setClinicalResultOpen(false)}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
-      <WeeklyBoardDrawer
-        open={weeklyBoardOpen}
-        currentSchemeId={prefs.schemeId}
-        isSignedIn={Boolean(authState.user)}
-        userId={authState.user?.id || null}
-        supabaseConfigured={authState.configured}
-        profile={leaderboardProfile}
-        profileLoaded={leaderboardProfileLoaded}
-        onProfileChange={(nextProfile) => setLeaderboardProfile(nextProfile)}
-        onStartClinical={() => enterClinicalMode(true)}
-        onOpenSync={() => {
-          setWeeklyBoardOpen(false);
-          openSyncModal('default');
-        }}
-        onClose={() => setWeeklyBoardOpen(false)}
-        onToast={showToast}
-        refreshNonce={boardRefreshNonce}
-      />
+      {weeklyBoardOpen && (
+        <Suspense fallback={null}>
+          <WeeklyBoardDrawer
+            open={weeklyBoardOpen}
+            currentSchemeId={prefs.schemeId}
+            isSignedIn={Boolean(authState.user)}
+            userId={authState.user?.id || null}
+            supabaseConfigured={authState.configured}
+            profile={leaderboardProfile}
+            profileLoaded={leaderboardProfileLoaded}
+            onProfileChange={(nextProfile) => setLeaderboardProfile(nextProfile)}
+            onStartClinical={() => enterClinicalMode(true)}
+            onOpenSync={() => {
+              setWeeklyBoardOpen(false);
+              openSyncModal('default');
+            }}
+            onClose={() => setWeeklyBoardOpen(false)}
+            onToast={showToast}
+            refreshNonce={boardRefreshNonce}
+          />
+        </Suspense>
+      )}
 
       <div className="toast-host">
         {toasts.map((t) => (

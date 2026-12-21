@@ -1,5 +1,5 @@
 import React from 'react';
-import { listSchemes } from '../core/schemes/registry';
+import { SCHEME_META_LIST } from '../core/schemes/meta';
 import type { SchemeId } from '../core/schemes/types';
 
 interface OnboardingModalProps {
@@ -15,7 +15,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   if (!open) return null;
 
-  const schemes = listSchemes();
+  const schemes = SCHEME_META_LIST;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="选择你的双拼方案">

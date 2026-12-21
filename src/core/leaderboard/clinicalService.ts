@@ -5,14 +5,17 @@ import {
   saveRecentClinicalLeads
 } from '../corpus/shuffleQueue';
 import type { SchemeId } from '../schemes/types';
-import { getSupabaseClient, isSupabaseConfigured } from '../sync/supabaseClient';
+import { getSupabaseClientAsync, isSupabaseConfigured } from '../sync/supabaseClient';
+import {
+  BOARD_MIN_ACCURACY,
+  LEGACY_PENDING_CLINICAL_STORAGE_KEY,
+  PENDING_CALLSIGN_STORAGE_KEY,
+  PENDING_GUEST_CLAIM_STORAGE_KEY
+} from './constants';
 
 export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
 
-export const BOARD_MIN_ACCURACY = 90;
-const PENDING_GUEST_CLAIM_STORAGE_KEY = 'shuangpin_pulse_guest_claim_v1';
-const LEGACY_PENDING_CLINICAL_STORAGE_KEY = 'shuangpin_pulse_pending_clinical_v1';
-const PENDING_CALLSIGN_STORAGE_KEY = 'shuangpin_pulse_pending_callsign_v1';
+export { BOARD_MIN_ACCURACY };
 
 export interface ClinicalTelemetry {
   mean_iki: number;
@@ -248,7 +251,7 @@ export function buildClinicalPassage(): ArticleItem {
 export async function startClinicalSession(
   schemeId: SchemeId
 ): Promise<{ ok: boolean; sessionId?: string; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -272,7 +275,7 @@ export async function submitClinicalSession(args: {
   charCount: number;
   telemetry: ClinicalTelemetry;
 }): Promise<ClinicalSubmitResult> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -301,7 +304,7 @@ export async function submitClinicalSession(args: {
 export async function fetchLeaderboardProfile(
   userId: string
 ): Promise<{ ok: boolean; profile: LeaderboardProfile | null; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, profile: null, error: '当前站点未配置云同步服务' };
   }
@@ -330,7 +333,7 @@ export async function upsertLeaderboardCallsign(args: {
   if (!validated.ok) {
     return { ok: false, error: validated.error };
   }
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -362,7 +365,7 @@ export async function updateShowOnBoard(
   userId: string,
   showOnBoard: boolean
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -392,7 +395,7 @@ export async function fetchWeeklySteadinessBoard(
   configured: boolean;
   error?: string;
 }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, entries: [], configured: false };
   }
@@ -595,7 +598,7 @@ export function resolveGuestResultActionState(args: {
 export async function startGuestClinicalSession(
   schemeId: SchemeId
 ): Promise<GuestStartResult> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -630,7 +633,7 @@ export async function finishGuestClinicalSession(args: {
   charCount: number;
   telemetry: ClinicalTelemetry;
 }): Promise<GuestFinishResult> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -667,7 +670,7 @@ export async function finishGuestClinicalSession(args: {
 export async function claimGuestClinicalSession(
   claimToken: string
 ): Promise<GuestClaimResult> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, claimed: false, error: '当前站点未配置云同步服务' };
   }

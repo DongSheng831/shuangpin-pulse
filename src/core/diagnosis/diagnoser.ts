@@ -1,5 +1,5 @@
 import type { CampCategory } from '../corpus/presets';
-import { encodeSyllable, type HanToken } from '../pinyin/encoder';
+import { encodeSyllable, type HanToken } from '../pinyin/coreEncoder';
 import { isAdjacentKey } from '../schemes/keyboardLayout';
 import { listSchemes } from '../schemes/registry';
 import type { ShuangpinScheme } from '../schemes/types';

@@ -357,7 +357,7 @@ export const TypingStage: React.FC<TypingStageProps> = ({
             topText = altReadingMap.get(idx) || '';
           } else if (showCodeHint) {
             topColor = 'var(--ink-muted)';
-            topText = t.code.toUpperCase();
+            topText = t.code ? t.code.toUpperCase() : '\u00A0';
           }
 
           const shouldShake = shakeIdx === idx;

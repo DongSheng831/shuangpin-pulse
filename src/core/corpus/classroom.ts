@@ -1,4 +1,4 @@
-import { encodeSyllable } from '../pinyin/encoder';
+import { encodeSyllable } from '../pinyin/coreEncoder';
 import type { ShuangpinScheme } from '../schemes/types';
 
 export type ClassroomTab = 'nasal' | 'retroflex' | 'nlfh' | 'families' | 'quiz';

@@ -2,7 +2,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import { normalizeArchive, saveArchive } from '../memory/db';
 import type { UserArchive } from '../memory/types';
 import { mergeArchives } from './mergeArchives';
-import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+import { getSupabaseClientAsync, isSupabaseConfigured } from './supabaseClient';
 
 export interface SyncAuthState {
   configured: boolean;
@@ -97,7 +97,7 @@ export function maskEmail(email: string | null | undefined): string {
 }
 
 export async function getInitialAuthState(): Promise<SyncAuthState> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client) {
     return { configured: false, user: null, session: null };
   }
@@ -116,22 +116,39 @@ export async function getInitialAuthState(): Promise<SyncAuthState> {
 export function subscribeAuthChange(
   onChange: (state: SyncAuthState) => void
 ): () => void {
-  const client = getSupabaseClient();
-  if (!client) return () => {};
-  const { data } = client.auth.onAuthStateChange((_event, session) => {
-    onChange({
-      configured: true,
-      user: session?.user || null,
-      session: session || null
+  if (!isSupabaseConfigured()) return () => {};
+  let disposed = false;
+  let unsubscribe: (() => void) | null = null;
+
+  void getSupabaseClientAsync().then((client) => {
+    if (disposed || !client) return;
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      onChange({
+        configured: true,
+        user: session?.user || null,
+        session: session || null
+      });
     });
+    unsubscribe = () => data.subscription.unsubscribe();
+    if (disposed) {
+      unsubscribe();
+      unsubscribe = null;
+    }
   });
-  return () => data.subscription.unsubscribe();
+
+  return () => {
+    disposed = true;
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
+  };
 }
 
 export async function sendEmailOtp(
   email: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
   const { error } = await client.auth.signInWithOtp({
     email: email.trim(),
@@ -147,7 +164,7 @@ export async function verifyEmailOtp(
   email: string,
   token: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
   const cleanToken = token.replace(/\s+/g, '').trim();
   if (!/^\d{6}$|^\d{8}$/.test(cleanToken)) {
@@ -163,7 +180,7 @@ export async function verifyEmailOtp(
 }
 
 export async function signOutCloud(): Promise<void> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client) return;
   try {
     await client.auth.signOut();
@@ -175,7 +192,7 @@ export async function signOutCloud(): Promise<void> {
 export async function deleteCloudArchive(
   userId: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
@@ -195,7 +212,7 @@ export async function pullAndMergeArchive(
   userId: string,
   localArchive: UserArchive
 ): Promise<{ archive: UserArchive; synced: boolean }> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { archive: localArchive, synced: false };
   }
@@ -227,7 +244,7 @@ export async function pushArchive(
   userId: string,
   archive: UserArchive
 ): Promise<boolean> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) return false;
   try {
     const { error } = await client.from('shuangpin_archives').upsert(

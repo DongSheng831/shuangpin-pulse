@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CAMP_META, type CampCategory } from '../core/corpus/presets';
-import { BOARD_MIN_ACCURACY } from '../core/leaderboard/clinicalService';
-import { getScheme, listSchemes } from '../core/schemes/registry';
+import { BOARD_MIN_ACCURACY } from '../core/leaderboard/constants';
+import { getSchemeMeta, SCHEME_META_LIST } from '../core/schemes/meta';
 import type { SchemeId } from '../core/schemes/types';
 
 interface MastheadProps {
@@ -53,8 +53,8 @@ export const Masthead: React.FC<MastheadProps> = ({
   onOpenSync,
   onOpenDonate
 }) => {
-  const schemes = listSchemes();
-  const currentScheme = getScheme(schemeId);
+  const schemes = SCHEME_META_LIST;
+  const currentScheme = getSchemeMeta(schemeId);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 

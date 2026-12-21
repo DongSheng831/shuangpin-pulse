@@ -72,7 +72,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'og-cover.svg', 'robots.txt'],
+      injectRegister: false,
+      includeAssets: ['favicon.svg'],
       manifest: {
         name: '双拼诊所 · Shuangpin Pulse',
         short_name: '双拼诊所',
@@ -99,18 +100,84 @@ export default defineConfig({
           /^\/guide(\/|$)/,
           /^\/tips(\/|$)/
         ],
-        globIgnores: ['guide/**', 'tips/**'],
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,txt,mp3}']
+        globIgnores: [
+          'guide/**',
+          'tips/**',
+          'sounds/**',
+          '**/*.mp3',
+          '**/*.jpg',
+          '**/*.png',
+          'og-cover.svg',
+          'robots.txt',
+          'sitemap.xml'
+        ],
+        globPatterns: [
+          'index.html',
+          'manifest.webmanifest',
+          'favicon.svg',
+          'assets/index-*.{js,css}',
+          'assets/vendor-react-*.js',
+          'assets/vendor-idb-*.js'
+        ],
+        runtimeCaching: [
+          {
+            urlPattern: /^\/assets\/.*\.(?:js|css)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'shuangpin-assets-v1',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 30 * 24 * 60 * 60
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
+            urlPattern: /^\/sounds\/.*\.mp3$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'shuangpin-sounds-v1',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 30 * 24 * 60 * 60
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          }
+        ]
       }
     })
   ],
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-pinyin': ['pinyin-pro'],
-          'vendor-supabase': ['@supabase/supabase-js']
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('node_modules/pinyin-pro/')) {
+              return 'vendor-pinyin';
+            }
+            if (id.includes('node_modules/@supabase/')) {
+              return 'vendor-supabase';
+            }
+            if (id.includes('node_modules/html-to-image/')) {
+              return 'vendor-export';
+            }
+            if (id.includes('node_modules/idb/')) {
+              return 'vendor-idb';
+            }
+          }
+          return undefined;
         }
       }
     }

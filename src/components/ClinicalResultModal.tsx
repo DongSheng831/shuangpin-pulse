@@ -12,6 +12,7 @@ import {
   type LeaderboardProfile,
   type PendingGuestClaim
 } from '../core/leaderboard/clinicalService';
+import { RetentionHintLine } from './RetentionHintLine';
 
 export interface ClinicalSubmitState {
   status: 'idle' | 'submitting' | 'recorded' | 'error';
@@ -177,7 +178,7 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
         );
       }
 
-      let reason = '未通过节律防作弊校验，成绩已留存本地记录';
+      let reason = '本轮成绩已记录至本地档案，暂未计入本周公开稳健榜';
       if (result.charCount <= 0) {
         reason = '本轮未完成有效汉字，未计入周度稳健榜';
       } else if (result.accuracy < BOARD_MIN_ACCURACY) {
@@ -341,6 +342,8 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
               </button>
             </div>
           )}
+
+          <RetentionHintLine />
         </div>
 
         <div className="modal-foot">

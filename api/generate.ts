@@ -1,8 +1,17 @@
+import {
+  checkSlidingWindowLimit,
+  getEnv,
+  getTodayBeijingStr,
+  normalizeSupabaseUrl,
+  sha256Hex,
+  type EnvMap
+} from './_rateLimit';
+
 export const config = {
   runtime: 'edge'
 };
 
-export type EnvMap = Record<string, unknown>;
+export type { EnvMap };
 
 interface QuotaCheckResult {
   allowed: boolean;
@@ -10,37 +19,6 @@ interface QuotaCheckResult {
 }
 
 const memoryQuotaMap = new Map<string, number>();
-
-async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function getTodayBeijingStr(): string {
-  const nowUtcMs = Date.now() + 8 * 3600 * 1000;
-  return new Date(nowUtcMs).toISOString().slice(0, 10);
-}
-
-function getEnv(name: string, env?: EnvMap): string {
-  const fromArg = env?.[name];
-  if (typeof fromArg === 'string' && fromArg.trim()) {
-    return fromArg.trim();
-  }
-  const g = globalThis as unknown as {
-    process?: { env?: Record<string, string | undefined> };
-  };
-  return (g.process?.env?.[name] || '').trim();
-}
-
-function normalizeSupabaseUrl(url: string): string {
-  return url
-    .trim()
-    .replace(/\/rest\/v1\/?$/i, '')
-    .replace(/\/+$/, '');
-}
 
 async function resolveSubjectKey(
   req: Request,
@@ -213,6 +191,32 @@ export async function handleGenerateRequest(
   const dailyLimit = Math.max(1, Number(getEnv('AI_DAILY_LIMIT', env) || '3'));
   const today = getTodayBeijingStr();
   const subjectKey = await resolveSubjectKey(req, today, env);
+
+  const burstLimit = Math.max(1, Number(getEnv('AI_BURST_LIMIT', env) || '2'));
+  const burstWindowMs =
+    Math.max(5, Number(getEnv('AI_BURST_WINDOW_SEC', env) || '60')) * 1000;
+  const burst = checkSlidingWindowLimit(
+    `ai_generate:${subjectKey}`,
+    burstWindowMs,
+    burstLimit
+  );
+  if (!burst.allowed) {
+    return new Response(
+      JSON.stringify({
+        error: 'Too many requests',
+        retryAfterSec: burst.retryAfterSec
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(burst.retryAfterSec),
+          'Cache-Control': 'no-store'
+        }
+      }
+    );
+  }
+
   const quota = await consumeQuota(subjectKey, today, dailyLimit, env);
 
   if (!quota.allowed) {
@@ -227,9 +231,13 @@ export async function handleGenerateRequest(
   ).replace(/\/+$/, '');
   const model = getEnv('AI_MODEL', env) || 'deepseek-chat';
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+
   try {
     const upstreamResp = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${aiApiKey}`
@@ -280,6 +288,8 @@ export async function handleGenerateRequest(
       status: 502,
       headers: { 'Content-Type': 'application/json' }
     });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

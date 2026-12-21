@@ -24,7 +24,7 @@ import {
   unlockAudioContext,
   type SoundMode
 } from './core/audio/keySound';
-import { teacherAudio } from './core/audio/speechEngine';
+import { setEdgeTtsDegradeListener, teacherAudio } from './core/audio/speechEngine';
 import {
   formatFocusForScheme,
   getArticleTopicLabel,
@@ -46,6 +46,7 @@ import {
   type MotorDimKey,
   type PhoneticDimKey
 } from './core/diagnosis/diagnoser';
+import { validateClinicalRunIntegrity } from './core/leaderboard/antiCheat';
 import {
   BOARD_MIN_ACCURACY,
   hasPendingCallsign,
@@ -1510,6 +1511,27 @@ export default function App() {
     setClinicalResult(summary);
     setClinicalResultOpen(true);
 
+    const integrity = validateClinicalRunIntegrity({
+      wpm,
+      accuracy,
+      charCount: stats.charCount,
+      telemetry
+    });
+
+    if (!integrity.valid) {
+      if (!authState.user) {
+        setClinicalSubmitState({ status: 'idle' });
+        setGuestVerifyState(
+          stats.charCount <= 0 || accuracy < BOARD_MIN_ACCURACY
+            ? { status: 'idle' }
+            : { status: 'unverified', reason: 'unverified' }
+        );
+      } else {
+        setClinicalSubmitState({ status: 'recorded', eligible: false });
+      }
+      return;
+    }
+
     if (!authState.user) {
       setClinicalSubmitState({ status: 'idle' });
       if (stats.charCount <= 0 || accuracy < BOARD_MIN_ACCURACY) {
@@ -1740,6 +1762,28 @@ export default function App() {
       vv.removeEventListener('scroll', syncViewport);
     };
   }, []);
+
+  useEffect(() => {
+    setEdgeTtsDegradeListener(showToast);
+    return () => setEdgeTtsDegradeListener(null);
+  }, [showToast]);
+
+  // Global paste guard while typing in the main stage (never interferes with modal inputs)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (anyModalOpen) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName || '';
+      const isTypingSink = activeEl?.dataset?.typingSink === 'true';
+      if (!isTypingSink && ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+        return;
+      }
+      e.preventDefault();
+      handleMobileImeWarning('已拦截粘贴操作，请直接手动敲击键盘练习');
+    };
+    window.addEventListener('paste', onPaste, true);
+    return () => window.removeEventListener('paste', onPaste, true);
+  }, [anyModalOpen, handleMobileImeWarning]);
 
   // Idle pre-warm for active sound pack, secondary schemes, and specialized camps after load
   useEffect(() => {
@@ -2285,6 +2329,15 @@ export default function App() {
           >
             赞赏支持
           </button>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/DongSheng831/shuangpin-pulse/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="colophon-nav-link"
+          >
+            反馈建议
+          </a>
         </div>
         <details className="colophon-guide">
           <summary

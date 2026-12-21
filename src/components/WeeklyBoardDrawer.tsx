@@ -72,27 +72,32 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
     }
   }, [open, currentSchemeId]);
 
-  const loadBoard = useCallback(async () => {
-    if (!open) return;
-    setLoading(true);
-    setLoadError(null);
-    const res = await fetchWeeklySteadinessBoard(selectedSchemeId, weekKey);
-    setLoading(false);
-    if (!res.configured) {
-      setEntries([]);
-      setLoadError('当前站点尚未配置 Supabase 云端服务，无法拉取周度榜单');
-      return;
-    }
-    if (!res.ok) {
-      setEntries([]);
-      setLoadError(res.error || '读取榜单失败，请稍后重试');
-      return;
-    }
-    setEntries(res.entries);
-  }, [open, selectedSchemeId, weekKey]);
+  const loadBoard = useCallback(
+    async (forceRefresh = false) => {
+      if (!open) return;
+      setLoading(true);
+      setLoadError(null);
+      const res = await fetchWeeklySteadinessBoard(selectedSchemeId, weekKey, {
+        forceRefresh
+      });
+      setLoading(false);
+      if (!res.configured) {
+        setEntries([]);
+        setLoadError('当前站点尚未配置 Supabase 云端服务，无法拉取周度榜单');
+        return;
+      }
+      if (!res.ok) {
+        setEntries([]);
+        setLoadError(res.error || '读取榜单失败，请稍后重试');
+        return;
+      }
+      setEntries(res.entries);
+    },
+    [open, selectedSchemeId, weekKey]
+  );
 
   useEffect(() => {
-    void loadBoard();
+    void loadBoard(refreshNonce > 0);
   }, [loadBoard, refreshNonce]);
 
   if (!open) return null;
@@ -110,7 +115,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
         updated_at: new Date().toISOString()
       });
       onToast(nextShowOnBoard ? '已恢复在周度稳健榜展示你的记录' : '已隐藏你的上榜记录');
-      void loadBoard();
+      void loadBoard(true);
     } else {
       onToast(res.error || '更新可见性失败');
     }
@@ -136,7 +141,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
       setCallsignInput('');
       onProfileChange(res.profile);
       onToast(`榜单代号「${res.profile.callsign}」已保存`);
-      void loadBoard();
+      void loadBoard(true);
     } else {
       onToast(res.error || '保存代号失败');
     }

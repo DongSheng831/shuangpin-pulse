@@ -1,6 +1,131 @@
 const CANCEL_SETTLE_MS = 30;
 const REPEAT_GAP_MS = 280;
 const PASS_FALLBACK_MS = 1100;
+const EDGE_TTS_TIMEOUT_MS = 2500;
+const EDGE_TTS_RATE_LIMIT_COOLDOWN_MS = 120_000;
+
+const edgeAudioCache = new Map<string, string>();
+let edgeDisabledForSession = false;
+let edgeCooldownUntilMs = 0;
+let edgeDegradeNotified = false;
+let edgeDegradeListener: ((msg: string) => void) | null = null;
+
+export function setEdgeTtsDegradeListener(
+  listener: ((msg: string) => void) | null
+): void {
+  edgeDegradeListener = listener;
+}
+
+export function resetEdgeTtsState(): void {
+  edgeDisabledForSession = false;
+  edgeCooldownUntilMs = 0;
+  edgeDegradeNotified = false;
+  for (const url of edgeAudioCache.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore revoke errors
+    }
+  }
+  edgeAudioCache.clear();
+}
+
+export function getEdgeTtsCircuitState(): {
+  disabledForSession: boolean;
+  cooldownUntilMs: number;
+} {
+  return {
+    disabledForSession: edgeDisabledForSession,
+    cooldownUntilMs: edgeCooldownUntilMs
+  };
+}
+
+function notifyEdgeDegradedOnce(msg: string): void {
+  if (edgeDegradeNotified || !edgeDegradeListener) return;
+  edgeDegradeNotified = true;
+  try {
+    edgeDegradeListener(msg);
+  } catch {
+    // Ignore listener errors
+  }
+}
+
+export async function requestEdgeTtsAudio(
+  text: string,
+  options: {
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    nowMs?: number;
+  } = {}
+): Promise<{ ok: boolean; objectUrl?: string; status?: number }> {
+  const clean = String(text || '').trim();
+  if (!clean) return { ok: false };
+
+  const cached = edgeAudioCache.get(clean);
+  if (cached) return { ok: true, objectUrl: cached };
+
+  const nowMs = options.nowMs ?? Date.now();
+  if (edgeDisabledForSession || nowMs < edgeCooldownUntilMs) {
+    return { ok: false };
+  }
+
+  const fetchImpl = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+  if (!fetchImpl) return { ok: false };
+
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutMs = options.timeoutMs ?? EDGE_TTS_TIMEOUT_MS;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+
+  try {
+    const resp = await fetchImpl(`/api/tts?text=${encodeURIComponent(clean)}`, {
+      method: 'GET',
+      signal: controller?.signal
+    });
+
+    if (resp.status === 429) {
+      edgeCooldownUntilMs = (options.nowMs ?? Date.now()) + EDGE_TTS_RATE_LIMIT_COOLDOWN_MS;
+      notifyEdgeDegradedOnce('纠音服务繁忙，已静默切换本地语音');
+      return { ok: false, status: 429 };
+    }
+
+    if (resp.status === 503 || !resp.ok) {
+      edgeDisabledForSession = true;
+      notifyEdgeDegradedOnce('边缘纠音暂不可用，已静默切换本地语音');
+      return { ok: false, status: resp.status };
+    }
+
+    const blob = await resp.blob();
+    if (!blob || blob.size === 0 || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return { ok: false };
+    }
+    if (edgeAudioCache.size >= 80) {
+      const oldestKey = edgeAudioCache.keys().next().value;
+      if (oldestKey) {
+        const oldUrl = edgeAudioCache.get(oldestKey);
+        edgeAudioCache.delete(oldestKey);
+        if (oldUrl) {
+          try {
+            URL.revokeObjectURL(oldUrl);
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    edgeAudioCache.set(clean, objectUrl);
+    return { ok: true, objectUrl, status: 200 };
+  } catch {
+    edgeCooldownUntilMs = (options.nowMs ?? Date.now()) + 30_000;
+    notifyEdgeDegradedOnce('纠音连接超时，已静默切换本地语音');
+    return { ok: false };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
 
 const NATURAL_TAG_REGEX = /(Natural|Online|Neural)/i;
 const ENHANCED_TAG_REGEX = /(Enhanced|Premium)/i;
@@ -258,9 +383,55 @@ class TeacherAudioEngine {
    * 30ms post-cancel anti-clip buffer, and speechSessionId interruption guard.
    */
   public speakTwiceImmediate(char: string): void {
-    if (!char || !isSpeechSynthesisSupported()) return;
+    if (!char) return;
     this.stop();
     const sessionId = this.speechSessionId;
+
+    const edgeEnabled =
+      typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: Record<string, string | undefined> }).env
+        ?.VITE_ENABLE_EDGE_TTS === 'true';
+
+    if (
+      edgeEnabled &&
+      typeof Audio !== 'undefined' &&
+      !edgeDisabledForSession &&
+      Date.now() >= edgeCooldownUntilMs
+    ) {
+      void requestEdgeTtsAudio(char).then((res) => {
+        if (sessionId !== this.speechSessionId) return;
+        if (res.ok && res.objectUrl) {
+          try {
+            const audio = new Audio(res.objectUrl);
+            audio.onended = () => {
+              this.scheduleTimer(() => {
+                if (sessionId !== this.speechSessionId) return;
+                try {
+                  const audio2 = new Audio(res.objectUrl);
+                  void audio2.play().catch(() => {});
+                } catch {
+                  // Ignore
+                }
+              }, REPEAT_GAP_MS);
+            };
+            void audio.play().catch(() => {
+              this.speakTwiceWithBrowser(char, sessionId);
+            });
+            return;
+          } catch {
+            // Fallback to browser synthesis
+          }
+        }
+        this.speakTwiceWithBrowser(char, sessionId);
+      });
+      return;
+    }
+
+    this.speakTwiceWithBrowser(char, sessionId);
+  }
+
+  private speakTwiceWithBrowser(char: string, sessionId: number): void {
+    if (!isSpeechSynthesisSupported()) return;
 
     this.scheduleTimer(() => {
       if (sessionId !== this.speechSessionId) return;

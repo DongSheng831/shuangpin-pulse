@@ -290,6 +290,7 @@ export async function submitClinicalSession(args: {
     if (error) {
       return { ok: false, error: error.message };
     }
+    invalidateWeeklyBoardCache();
     const payload = (data || {}) as { status?: string; eligible?: boolean };
     return {
       ok: true,
@@ -355,6 +356,7 @@ export async function upsertLeaderboardCallsign(args: {
     if (error) {
       return { ok: false, error: error.message };
     }
+    invalidateWeeklyBoardCache();
     return { ok: true, profile: data as LeaderboardProfile };
   } catch {
     return { ok: false, error: '保存榜单代号失败，请检查网络连接' };
@@ -380,57 +382,231 @@ export async function updateShowOnBoard(
     if (error) {
       return { ok: false, error: error.message };
     }
+    invalidateWeeklyBoardCache();
     return { ok: true };
   } catch {
     return { ok: false, error: '更新上榜可见性失败' };
   }
 }
 
+export const WEEKLY_BOARD_CACHE_TTL_MS = 90_000;
+const WEEKLY_BOARD_CACHE_PREFIX = 'shuangpin_weekly_board_cache_v1::';
+
+interface CachedWeeklyBoard {
+  entries: WeeklyBoardEntry[];
+  cachedAt: number;
+}
+
+const memoryBoardCache = new Map<string, CachedWeeklyBoard>();
+const inflightBoardRequests = new Map<
+  string,
+  Promise<{
+    ok: boolean;
+    entries: WeeklyBoardEntry[];
+    configured: boolean;
+    error?: string;
+  }>
+>();
+
+function getBoardCacheKey(schemeId: SchemeId, weekKey: string): string {
+  return `${toDbScheme(schemeId)}::${weekKey}`;
+}
+
+function readCachedBoard(
+  cacheKey: string,
+  nowMs: number = Date.now()
+): WeeklyBoardEntry[] | null {
+  const mem = memoryBoardCache.get(cacheKey);
+  if (mem && nowMs - mem.cachedAt < WEEKLY_BOARD_CACHE_TTL_MS) {
+    return mem.entries;
+  }
+  if (mem) {
+    memoryBoardCache.delete(cacheKey);
+  }
+
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(`${WEEKLY_BOARD_CACHE_PREFIX}${cacheKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedWeeklyBoard>;
+    if (
+      !parsed ||
+      typeof parsed.cachedAt !== 'number' ||
+      !Array.isArray(parsed.entries) ||
+      nowMs - parsed.cachedAt >= WEEKLY_BOARD_CACHE_TTL_MS
+    ) {
+      sessionStorage.removeItem(`${WEEKLY_BOARD_CACHE_PREFIX}${cacheKey}`);
+      return null;
+    }
+    memoryBoardCache.set(cacheKey, {
+      entries: parsed.entries,
+      cachedAt: parsed.cachedAt
+    });
+    return parsed.entries;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBoard(
+  cacheKey: string,
+  entries: WeeklyBoardEntry[],
+  nowMs: number = Date.now()
+): void {
+  const record: CachedWeeklyBoard = { entries, cachedAt: nowMs };
+  memoryBoardCache.set(cacheKey, record);
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(
+      `${WEEKLY_BOARD_CACHE_PREFIX}${cacheKey}`,
+      JSON.stringify(record)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function invalidateWeeklyBoardCache(
+  schemeId?: SchemeId,
+  weekKey?: string
+): void {
+  if (schemeId && weekKey) {
+    const key = getBoardCacheKey(schemeId, weekKey);
+    memoryBoardCache.delete(key);
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem(`${WEEKLY_BOARD_CACHE_PREFIX}${key}`);
+      } catch {
+        // Ignore
+      }
+    }
+    return;
+  }
+
+  memoryBoardCache.clear();
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(WEEKLY_BOARD_CACHE_PREFIX)) {
+          keysToRemove.push(k);
+        }
+      }
+      for (const k of keysToRemove) {
+        sessionStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+}
+
 export async function fetchWeeklySteadinessBoard(
   schemeId: SchemeId,
-  weekKey: string
+  weekKey: string,
+  options: {
+    forceRefresh?: boolean;
+    fetchImpl?: typeof fetch;
+    nowMs?: number;
+  } = {}
 ): Promise<{
   ok: boolean;
   entries: WeeklyBoardEntry[];
   configured: boolean;
   error?: string;
 }> {
-  const client = await getSupabaseClientAsync();
-  if (!client || !isSupabaseConfigured()) {
+  if (!isSupabaseConfigured()) {
     return { ok: false, entries: [], configured: false };
   }
-  try {
-    const { data, error } = await client
-      .from('v_weekly_steadiness_board')
-      .select('rank_no, callsign, scheme, week_key, wpm, accuracy, submitted_at')
-      .eq('scheme', toDbScheme(schemeId))
-      .eq('week_key', weekKey)
-      .order('rank_no', { ascending: true })
-      .limit(50);
 
-    if (error) {
-      return { ok: false, entries: [], configured: true, error: error.message };
+  const cacheKey = getBoardCacheKey(schemeId, weekKey);
+  const nowMs = options.nowMs ?? Date.now();
+  if (!options.forceRefresh) {
+    const cached = readCachedBoard(cacheKey, nowMs);
+    if (cached) {
+      return { ok: true, entries: cached, configured: true };
+    }
+    const inflight = inflightBoardRequests.get(cacheKey);
+    if (inflight) return inflight;
+  }
+
+  const task = (async () => {
+    const dbScheme = toDbScheme(schemeId);
+
+    if (!options.forceRefresh) {
+      const fetchImpl =
+        options.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+      if (fetchImpl) {
+        try {
+          const edgeResp = await fetchImpl(
+            `/api/weekly-board?scheme=${encodeURIComponent(dbScheme)}&week=${encodeURIComponent(weekKey)}`,
+            { method: 'GET' }
+          );
+          const ct = (edgeResp.headers.get('content-type') || '').toLowerCase();
+          if (edgeResp.ok && ct.includes('application/json')) {
+            const payload = (await edgeResp.json()) as {
+              ok?: boolean;
+              configured?: boolean;
+              entries?: WeeklyBoardEntry[];
+            };
+            if (payload.ok && Array.isArray(payload.entries)) {
+              writeCachedBoard(cacheKey, payload.entries, Date.now());
+              return { ok: true, entries: payload.entries, configured: true };
+            }
+          }
+        } catch {
+          // Fallback to direct Supabase query
+        }
+      }
     }
 
-    const entries: WeeklyBoardEntry[] = (data || []).map((row) => ({
-      rank_no: Number(row.rank_no),
-      callsign: String(row.callsign),
-      scheme: row.scheme as DbSchemeId,
-      week_key: String(row.week_key),
-      wpm: Number(row.wpm),
-      accuracy: Number(row.accuracy),
-      submitted_at: String(row.submitted_at)
-    }));
+    const client = await getSupabaseClientAsync();
+    if (!client) {
+      return { ok: false, entries: [], configured: false };
+    }
 
-    return { ok: true, entries, configured: true };
-  } catch {
-    return {
-      ok: false,
-      entries: [],
-      configured: true,
-      error: '读取周度稳健榜失败，请稍后重试'
-    };
+    try {
+      const { data, error } = await client
+        .from('v_weekly_steadiness_board')
+        .select('rank_no, callsign, scheme, week_key, wpm, accuracy, submitted_at')
+        .eq('scheme', dbScheme)
+        .eq('week_key', weekKey)
+        .order('rank_no', { ascending: true })
+        .limit(50);
+
+      if (error) {
+        return { ok: false, entries: [], configured: true, error: error.message };
+      }
+
+      const entries: WeeklyBoardEntry[] = (data || []).map((row) => ({
+        rank_no: Number(row.rank_no),
+        callsign: String(row.callsign),
+        scheme: row.scheme as DbSchemeId,
+        week_key: String(row.week_key),
+        wpm: Number(row.wpm),
+        accuracy: Number(row.accuracy),
+        submitted_at: String(row.submitted_at)
+      }));
+
+      writeCachedBoard(cacheKey, entries, Date.now());
+      return { ok: true, entries, configured: true };
+    } catch {
+      return {
+        ok: false,
+        entries: [],
+        configured: true,
+        error: '读取周度稳健榜失败，请稍后重试'
+      };
+    }
+  })().finally(() => {
+    inflightBoardRequests.delete(cacheKey);
+  });
+
+  if (!options.forceRefresh) {
+    inflightBoardRequests.set(cacheKey, task);
   }
+  return task;
 }
 
 /**
@@ -745,6 +921,7 @@ export async function executePendingGuestClaim(deps: {
   try {
     const res = await claimRpc(claim.claimToken);
     if (res.ok && res.claimed) {
+      invalidateWeeklyBoardCache();
       clear();
       return { outcome: 'claimed', claim, result: res };
     }

@@ -66,6 +66,12 @@ export async function generateTargetedTraining(
   }
 
   // Step 2: Edge Proxy (/api/generate)
+  const controller =
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), 10000)
+    : null;
+
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
@@ -76,6 +82,7 @@ export async function generateTargetedTraining(
 
     const resp = await fetchImpl('/api/generate', {
       method: 'POST',
+      signal: controller?.signal,
       headers,
       body: JSON.stringify({
         prompt,
@@ -115,7 +122,7 @@ export async function generateTargetedTraining(
       return {
         ok: false,
         reason: 'quota_exceeded',
-        message: '今日站长免费 AI 次数已用完'
+        message: '请求过于频繁或今日站长免费 AI 次数已用完，请稍后重试或使用自己的 Key / 离线复制 Prompt。'
       };
     }
 
@@ -155,7 +162,9 @@ export async function generateTargetedTraining(
       ok: false,
       reason: 'edge_unavailable',
       message:
-        '当前为本地纯前端预览，部署到 Vercel 并配置站长 API Key 后自动开启每日 3 次免费体验；你现在可以先在下方填入自己的 Key 或使用免 Key 复制 Prompt 测试。'
+        '当前为本地纯前端预览，部署并配置站长 API Key 后自动开启每日 3 次免费体验；你现在可以先在下方填入自己的 Key 或使用免 Key 复制 Prompt 测试。'
     };
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
   }
 }

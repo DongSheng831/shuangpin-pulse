@@ -164,6 +164,18 @@ export const TypingStage: React.FC<TypingStageProps> = ({
       }
 
       if (
+        e.inputType === 'insertFromPaste' ||
+        e.inputType === 'insertFromDrop' ||
+        e.inputType === 'insertReplacementText'
+      ) {
+        handledBeforeInputRef.current = true;
+        if (e.cancelable) e.preventDefault();
+        onMobileImeWarning('已拦截粘贴操作，请直接手动敲击键盘练习');
+        resetSinkSentinel();
+        return;
+      }
+
+      if (
         e.inputType === 'insertText' &&
         !isComposingRef.current &&
         typeof e.data === 'string' &&
@@ -174,6 +186,13 @@ export const TypingStage: React.FC<TypingStageProps> = ({
           handledBeforeInputRef.current = true;
           if (e.cancelable) e.preventDefault();
           onMobileImeWarning(MOBILE_IME_WARNING);
+          resetSinkSentinel();
+          return;
+        }
+        if (parsed.kind === 'keys' && parsed.keys.length > 4) {
+          handledBeforeInputRef.current = true;
+          if (e.cancelable) e.preventDefault();
+          onMobileImeWarning('已拦截异常批量输入，请手动逐键敲击');
           resetSinkSentinel();
           return;
         }
@@ -240,6 +259,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
     } else if (parsed.kind === 'ime_warning') {
       onMobileImeWarning(MOBILE_IME_WARNING);
     } else if (parsed.kind === 'keys') {
+      if (parsed.keys.length > 4) {
+        onMobileImeWarning('已拦截异常批量输入，请手动逐键敲击');
+        return;
+      }
       for (const k of parsed.keys) {
         onMobileKey(k);
       }
@@ -304,6 +327,11 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         onCompositionStart={handleCompositionStart}
         onCompositionUpdate={handleCompositionUpdate}
         onCompositionEnd={handleCompositionEnd}
+        onPaste={(e) => {
+          e.preventDefault();
+          onMobileImeWarning('已拦截粘贴操作，请直接手动敲击键盘练习');
+          resetSinkSentinel();
+        }}
       />
 
       <div className={`diag-bar ${diagFeedback ? 'visible' : ''}`}>
@@ -321,6 +349,10 @@ export const TypingStage: React.FC<TypingStageProps> = ({
         className={`typing-stage ${isClinicalMode ? 'clinical-stage' : ''}`}
         aria-label="双拼练习区，点击可直接开始输入"
         onClick={handleStageClick}
+        onPaste={(e) => {
+          e.preventDefault();
+          onMobileImeWarning('已拦截粘贴操作，请直接手动敲击键盘练习');
+        }}
       >
         {tokens.map((t, idx) => {
           if (!t.isHan) {

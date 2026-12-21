@@ -3,6 +3,7 @@ import type { MentorDiagnosisCardData } from '../core/ai/mentorRouter';
 import type { DiagnosisTelemetryPayload } from '../core/ai/telemetry';
 import type { CharKineticTiming } from '../core/diagnosis/kinetics';
 import { MentorDiagnosisCard } from './MentorDiagnosisCard';
+import { RetentionHintLine } from './RetentionHintLine';
 
 export type CharTiming = CharKineticTiming;
 
@@ -132,6 +133,8 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
             onOpenAiSettings={onOpenAiSettings}
             onToast={onToast}
           />
+
+          <RetentionHintLine />
         </div>
 
         <div className="modal-foot">

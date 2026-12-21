@@ -8,11 +8,14 @@ import {
 import type { SchemeId } from '../core/schemes/types';
 import {
   applyEmailSuffix,
+  clearOtpCooldown,
+  getOtpCooldownRemainingSec,
   getSmartEmailSuggestions,
   loadLastLoginEmail,
   maskEmail,
   saveLastLoginEmail,
   sendEmailOtp,
+  setOtpCooldown,
   signOutCloud,
   verifyEmailOtp,
   type SyncAuthState
@@ -71,7 +74,8 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [sentEmail, setSentEmail] = useState('');
-  const [countdown, setCountdown] = useState(0);
+  const [countdown, setCountdown] = useState(() => getOtpCooldownRemainingSec());
+  const [sendFallbackNotice, setSendFallbackNotice] = useState<string | null>(null);
   const [showSpamHint, setShowSpamHint] = useState(false);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -97,11 +101,12 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     [email]
   );
 
-  // Resend cooldown timer
+  // Resend cooldown timer (synced with persisted localStorage deadline)
   useEffect(() => {
     if (countdown <= 0) return;
     const timer = window.setInterval(() => {
-      setCountdown((c) => (c > 1 ? c - 1 : 0));
+      const rem = getOtpCooldownRemainingSec();
+      setCountdown(rem);
     }, 1000);
     return () => window.clearInterval(timer);
   }, [countdown]);
@@ -123,6 +128,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   useEffect(() => {
     if (!open) {
       setCallsignError('');
+      setSendFallbackNotice(null);
       setShowSpamHint(false);
       justVerifiedRef.current = false;
       return;
@@ -131,6 +137,8 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     if (!authState.user) {
       setStep('email');
       setOtpCode('');
+      setSendFallbackNotice(null);
+      setCountdown(getOtpCooldownRemainingSec());
       justVerifiedRef.current = false;
       const lastEmail = loadLastLoginEmail();
       if (lastEmail) {
@@ -199,11 +207,18 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       return;
     }
     if (sending) return;
-    if (countdown > 0 && sentEmail === trimmed) {
-      setStep('otp');
+    const activeCooldown = getOtpCooldownRemainingSec();
+    if (activeCooldown > 0) {
+      setCountdown(activeCooldown);
+      if (sentEmail && sentEmail === trimmed) {
+        setStep('otp');
+      } else {
+        onToast(`请 ${activeCooldown} 秒后再试`);
+      }
       return;
     }
 
+    setSendFallbackNotice(null);
     setSending(true);
     const res = await sendEmailOtp(trimmed);
     setSending(false);
@@ -211,26 +226,47 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       saveLastLoginEmail(trimmed);
       setSentEmail(trimmed);
       setOtpCode('');
-      setCountdown(60);
+      setCountdown(setOtpCooldown());
       setStep('otp');
     } else {
-      onToast(res.error || '发送失败，请稍后再试');
+      if (res.isRateLimited) {
+        setCountdown(setOtpCooldown());
+        setSendFallbackNotice(
+          res.error ||
+            '今日验证通道繁忙，请直接以游客身份继续练习，成绩将暂存本地，稍后登录后可认领'
+        );
+      } else {
+        onToast(res.error || '发送失败，请稍后再试');
+      }
     }
   };
 
   const handleResendOtp = async () => {
-    if (countdown > 0 || sending) return;
+    const activeCooldown = getOtpCooldownRemainingSec();
+    if (activeCooldown > 0 || sending) {
+      if (activeCooldown > 0) setCountdown(activeCooldown);
+      return;
+    }
     const targetEmail = (sentEmail || email).trim();
     if (!targetEmail) return;
+    setSendFallbackNotice(null);
     setSending(true);
     const res = await sendEmailOtp(targetEmail);
     setSending(false);
     if (res.ok) {
-      setCountdown(60);
+      setCountdown(setOtpCooldown());
       setShowSpamHint(false);
       onToast('验证码已重新发送');
     } else {
-      onToast(res.error || '重发失败，请稍后再试');
+      if (res.isRateLimited) {
+        setCountdown(setOtpCooldown());
+        setSendFallbackNotice(
+          res.error ||
+            '今日验证通道繁忙，请直接以游客身份继续练习，成绩将暂存本地，稍后登录后可认领'
+        );
+      } else {
+        onToast(res.error || '重发失败，请稍后再试');
+      }
     }
   };
 
@@ -258,8 +294,10 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     setVerifying(false);
     if (res.ok) {
       saveLastLoginEmail(targetEmail);
+      clearOtpCooldown();
       setOtpCode('');
       setCountdown(0);
+      setSendFallbackNotice(null);
     } else {
       justVerifiedRef.current = false;
       onToast(res.error || '验证码错误或已过期，请重试');
@@ -424,13 +462,33 @@ export const SyncModal: React.FC<SyncModalProps> = ({
           <button
             type="submit"
             className={`auth-submit-btn ${
-              !authState.configured ? 'btn-disabled-soft' : ''
+              !authState.configured || (countdown > 0 && sentEmail !== email.trim())
+                ? 'btn-disabled-soft'
+                : ''
             }`}
-            disabled={sending}
+            disabled={sending || (countdown > 0 && sentEmail !== email.trim())}
           >
-            {sending ? '发送中...' : '继续'}
+            {sending
+              ? '发送中...'
+              : countdown > 0 && sentEmail !== email.trim()
+                ? `${countdown}s 后可再次获取`
+                : '继续'}
           </button>
         </form>
+
+        {sendFallbackNotice && (
+          <div className="auth-preview-note" role="status">
+            <div>{sendFallbackNotice}</div>
+            <button
+              type="button"
+              className="auth-text-btn"
+              style={{ marginTop: 6 }}
+              onClick={onClose}
+            >
+              以游客身份继续练习 →
+            </button>
+          </div>
+        )}
 
         {!authState.configured && (
           <div className="auth-preview-note">{PREVIEW_MODE_NOTICE}</div>

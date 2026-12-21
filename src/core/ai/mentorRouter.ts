@@ -28,6 +28,7 @@ export interface RunMentorDiagnosisParams {
 }
 
 const L2_QUOTA_CACHE_KEY = 'shuangpin_pulse_l2_quota_v1';
+let l2BurstCooldownUntilMs = 0;
 
 function getTodayStr(): string {
   const nowUtcMs = Date.now() + 8 * 3600 * 1000;
@@ -192,7 +193,13 @@ export async function runMentorDiagnosis(
   }
 
   // L2: Edge Proxy (/api/ai-diagnose)
-  if (!isL2QuotaExhaustedToday()) {
+  if (!isL2QuotaExhaustedToday() && Date.now() >= l2BurstCooldownUntilMs) {
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), 10000)
+      : null;
+
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json'
@@ -202,6 +209,7 @@ export async function runMentorDiagnosis(
       }
       const resp = await fetchImpl('/api/ai-diagnose', {
         method: 'POST',
+        signal: controller?.signal,
         headers,
         body: JSON.stringify({ prompt, schemeId: scheme.id })
       });
@@ -210,6 +218,7 @@ export async function runMentorDiagnosis(
         const data = (await resp.json()) as {
           available?: boolean;
           fallbackReason?: string;
+          retryAfterSec?: number;
           rootCauseAnalysis?: string;
           fixTips?: string[];
           targetedDrillText?: string;
@@ -231,6 +240,9 @@ export async function runMentorDiagnosis(
         }
         if (data.fallbackReason === 'quota_exceeded') {
           markL2QuotaExhaustedToday();
+        } else if (data.fallbackReason === 'rate_limited') {
+          const waitSec = Math.max(15, Number(data.retryAfterSec || 60));
+          l2BurstCooldownUntilMs = Date.now() + waitSec * 1000;
         }
         return runLocalEnhancedDiagnosis(
           telemetry,
@@ -238,8 +250,13 @@ export async function runMentorDiagnosis(
           data.fallbackReason || 'edge_unavailable'
         );
       }
+      if (resp.status === 429) {
+        l2BurstCooldownUntilMs = Date.now() + 60_000;
+      }
     } catch {
       // Seamless fallback to L3
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
   }
 

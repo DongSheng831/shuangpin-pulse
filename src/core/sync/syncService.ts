@@ -26,6 +26,70 @@ export const SMART_EMAIL_DOMAINS = [
 ] as const;
 
 const LAST_EMAIL_STORAGE_KEY = 'shuangpin_last_email';
+const OTP_COOLDOWN_UNTIL_KEY = 'shuangpin_otp_cooldown_until_v1';
+export const OTP_COOLDOWN_MS = 60_000;
+
+export function setOtpCooldown(
+  nowMs: number = Date.now(),
+  durationMs: number = OTP_COOLDOWN_MS
+): number {
+  const until = nowMs + Math.max(1000, durationMs);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(OTP_COOLDOWN_UNTIL_KEY, String(until));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return Math.ceil(Math.max(1000, durationMs) / 1000);
+}
+
+export function getOtpCooldownRemainingSec(nowMs: number = Date.now()): number {
+  if (typeof localStorage === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem(OTP_COOLDOWN_UNTIL_KEY);
+    if (!raw) return 0;
+    const until = Number(raw);
+    if (!Number.isFinite(until) || until <= nowMs) {
+      localStorage.removeItem(OTP_COOLDOWN_UNTIL_KEY);
+      return 0;
+    }
+    return Math.ceil((until - nowMs) / 1000);
+  } catch {
+    return 0;
+  }
+}
+
+export function clearOtpCooldown(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(OTP_COOLDOWN_UNTIL_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function formatOtpSendError(rawMessage?: string): {
+  message: string;
+  isRateLimited: boolean;
+} {
+  const msg = String(rawMessage || '').trim();
+  if (
+    /(rate\s*limit|too\s*many\s*requests|over_email_send_rate_limit|daily\s*(limit|quota)|exceeded|quota|429|450|550|security\s*purposes|only\s*request\s*this\s*after)/i.test(
+      msg
+    )
+  ) {
+    return {
+      message:
+        '今日验证通道繁忙，请直接以游客身份继续练习，成绩将暂存本地，稍后登录后可认领',
+      isRateLimited: true
+    };
+  }
+  return {
+    message: '网络波动，验证码暂未发出，可先以游客身份继续练习，稍后重试',
+    isRateLimited: false
+  };
+}
 
 export function getSmartEmailSuggestions(rawInput: string, limit = 3): string[] {
   const trimmed = rawInput.trim();
@@ -147,17 +211,33 @@ export function subscribeAuthChange(
 
 export async function sendEmailOtp(
   email: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; isRateLimited?: boolean }> {
   const client = await getSupabaseClientAsync();
   if (!client) return { ok: false, error: '当前站点未配置云同步服务' };
-  const { error } = await client.auth.signInWithOtp({
-    email: email.trim(),
-    options: {
-      shouldCreateUser: true
+  try {
+    const { error } = await client.auth.signInWithOtp({
+      email: email.trim(),
+      options: {
+        shouldCreateUser: true
+      }
+    });
+    if (error) {
+      const formatted = formatOtpSendError(error.message);
+      return {
+        ok: false,
+        error: formatted.message,
+        isRateLimited: formatted.isRateLimited
+      };
     }
-  });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+    return { ok: true };
+  } catch {
+    const formatted = formatOtpSendError('network_error');
+    return {
+      ok: false,
+      error: formatted.message,
+      isRateLimited: false
+    };
+  }
 }
 
 export async function verifyEmailOtp(

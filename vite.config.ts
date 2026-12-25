@@ -95,10 +95,10 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [
           /^\/api\//,
-          /^\/robots\.txt$/,
-          /^\/sitemap\.xml$/,
-          /^\/guide(\/|$)/,
-          /^\/tips(\/|$)/
+          /^\/robots\.txt(?:\?|$)/,
+          /^\/sitemap\.xml(?:\?|$)/,
+          /^\/guide(?:[/?]|$)/,
+          /^\/tips(?:[/?]|$)/
         ],
         globIgnores: [
           'guide/**',

@@ -2314,11 +2314,11 @@ export default function App() {
         <div className="colophon-bar">
           <span>双拼诊所 · Shuangpin Pulse</span>
           <span aria-hidden="true">·</span>
-          <a href="/guide" className="colophon-nav-link">
+          <a href="/guide/" className="colophon-nav-link">
             双拼键位表
           </a>
           <span aria-hidden="true">·</span>
-          <a href="/tips" className="colophon-nav-link">
+          <a href="/tips/" className="colophon-nav-link">
             提速指南
           </a>
           <span aria-hidden="true">·</span>

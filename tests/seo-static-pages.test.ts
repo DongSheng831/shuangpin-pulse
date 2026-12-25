@@ -33,7 +33,7 @@ describe('Static SEO Pages & Scheme Deep-Links', () => {
       expect(descMatch![1].length).toBeGreaterThan(30);
 
       expect(page.html).toContain(
-        `<link rel="canonical" href="https://shuangpinpulse.cc${page.route}" />`
+        `<link rel="canonical" href="https://shuangpinpulse.cc${page.route}/" />`
       );
 
       const h1Matches = page.html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/g) || [];

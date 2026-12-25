@@ -517,7 +517,7 @@ function renderHtmlDocument(opts: PageLayoutOptions): string {
   const footerSchemeLinks = schemes
     .map(
       (s) =>
-        `<a href="/guide/${getSchemeSlug(s.id)}">${escapeHtml(s.name)}键位表</a>`
+        `<a href="/guide/${getSchemeSlug(s.id)}/">${escapeHtml(s.name)}键位表</a>`
     )
     .join('');
 
@@ -554,8 +554,8 @@ ${jsonLdScript}
         <a href="/" class="seo-brand">双拼诊所<span>SHUANGPIN PULSE</span></a>
         <nav class="seo-nav" aria-label="站内导航">
           <a href="/">在线练习</a>
-          <a href="/guide"${opts.activeNav === 'guide' ? ' class="active"' : ''}>双拼键位表</a>
-          <a href="/tips"${opts.activeNav === 'tips' ? ' class="active"' : ''}>提速指南</a>
+          <a href="/guide/"${opts.activeNav === 'guide' ? ' class="active"' : ''}>双拼键位表</a>
+          <a href="/tips/"${opts.activeNav === 'tips' ? ' class="active"' : ''}>提速指南</a>
           <a href="/?mode=clinical">60s 压测</a>
         </nav>
       </header>
@@ -566,9 +566,9 @@ ${opts.bodyHtml}
         <span>© 双拼诊所 · 零幻觉双拼诊断与 AI 靶向训练</span>
         <div class="seo-footer-links">
           <a href="/">返回练习首页</a>
-          <a href="/guide">键位表大全</a>
+          <a href="/guide/">键位表大全</a>
           ${footerSchemeLinks}
-          <a href="/tips">提速指南</a>
+          <a href="/tips/">提速指南</a>
         </div>
       </footer>
     </div>
@@ -590,12 +590,12 @@ function renderGuideOverviewPage(): StaticSeoPage {
       const slug = getSchemeSlug(s.id);
       const keyCount = s.usesSemicolon ? '27 键（含 ;）' : '26 键';
       return `<tr>
-        <td><strong><a class="link-underline" href="/guide/${slug}">${escapeHtml(s.name)}</a></strong></td>
+        <td><strong><a class="link-underline" href="/guide/${slug}/">${escapeHtml(s.name)}</a></strong></td>
         <td class="mono">${keyCount}</td>
         <td><span class="sh-tag">${escapeHtml(getRetroflexSummary(s))}</span></td>
         <td>${escapeHtml(getZeroRuleLabel(s))}</td>
         <td class="mono">${escapeHtml(getIngKey(s))}</td>
-        <td><a class="link-underline" href="/guide/${slug}">查看键位表 →</a></td>
+        <td><a class="link-underline" href="/guide/${slug}/">查看键位表 →</a></td>
       </tr>`;
     })
     .join('\n');
@@ -626,7 +626,7 @@ function renderGuideOverviewPage(): StaticSeoPage {
           <p style="font-size:12.5px;color:var(--ink-muted)">${escapeHtml(s.summaryRule)}</p>
         </div>
         <div class="card-actions">
-          <a class="link-underline" href="/guide/${slug}">键位表与口诀 →</a>
+          <a class="link-underline" href="/guide/${slug}/">键位表与口诀 →</a>
           <a class="link-muted" href="/?scheme=${s.id}">直接开练</a>
         </div>
       </article>`;
@@ -699,9 +699,9 @@ function renderGuideOverviewPage(): StaticSeoPage {
         <section class="section">
           <h2>新手如何挑选第一套双拼方案？</h2>
           <ul class="list-clean">
-            <li><strong>追求现代指法平衡与 26 键通用</strong>：推荐 <a class="link-underline" href="/guide/xiaohe">小鹤双拼</a> 或 <a class="link-underline" href="/guide/ziranma">自然码</a>，手机全键盘与电脑均无需分号键。</li>
-            <li><strong>偏好系统原生免安装</strong>：推荐 <a class="link-underline" href="/guide/microsoft">微软双拼</a>，Windows 与 macOS 自带支持，规则直观。</li>
-            <li><strong>已有传统方案肌肉记忆</strong>：可直接选择 <a class="link-underline" href="/guide/sogou">搜狗双拼</a> 或 <a class="link-underline" href="/guide/abc">智能 ABC</a>，搭配本站的 <a class="link-underline" href="/tips">双拼提速与 7 维盲区纠错指南</a> 快速巩固。</li>
+            <li><strong>追求现代指法平衡与 26 键通用</strong>：推荐 <a class="link-underline" href="/guide/xiaohe/">小鹤双拼</a> 或 <a class="link-underline" href="/guide/ziranma/">自然码</a>，手机全键盘与电脑均无需分号键。</li>
+            <li><strong>偏好系统原生免安装</strong>：推荐 <a class="link-underline" href="/guide/microsoft/">微软双拼</a>，Windows 与 macOS 自带支持，规则直观。</li>
+            <li><strong>已有传统方案肌肉记忆</strong>：可直接选择 <a class="link-underline" href="/guide/sogou/">搜狗双拼</a> 或 <a class="link-underline" href="/guide/abc/">智能 ABC</a>，搭配本站的 <a class="link-underline" href="/tips/">双拼提速与 7 维盲区纠错指南</a> 快速巩固。</li>
           </ul>
         </section>
 
@@ -719,7 +719,7 @@ function renderGuideOverviewPage(): StaticSeoPage {
       '@type': 'CollectionPage',
       name: title,
       description,
-      url: `${SITE_ORIGIN}/guide`,
+      url: `${SITE_ORIGIN}/guide/`,
       inLanguage: 'zh-CN'
     },
     {
@@ -727,7 +727,7 @@ function renderGuideOverviewPage(): StaticSeoPage {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: '双拼诊所', item: `${SITE_ORIGIN}/` },
-        { '@type': 'ListItem', position: 2, name: '双拼键位表大全', item: `${SITE_ORIGIN}/guide` }
+        { '@type': 'ListItem', position: 2, name: '双拼键位表大全', item: `${SITE_ORIGIN}/guide/` }
       ]
     }
   ];
@@ -739,7 +739,7 @@ function renderGuideOverviewPage(): StaticSeoPage {
       title,
       description,
       keywords,
-      canonicalPath: '/guide',
+      canonicalPath: '/guide/',
       activeNav: 'guide',
       jsonLd,
       bodyHtml
@@ -820,7 +820,7 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
     .filter((s) => s.id !== scheme.id)
     .map(
       (s) =>
-        `<a class="link-muted" href="/guide/${getSchemeSlug(s.id)}">${escapeHtml(s.name)}键位表</a>`
+        `<a class="link-muted" href="/guide/${getSchemeSlug(s.id)}/">${escapeHtml(s.name)}键位表</a>`
     )
     .join('');
 
@@ -828,7 +828,7 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
         <nav class="breadcrumb" aria-label="面包屑导航">
           <a href="/">首页</a>
           <span aria-hidden="true">/</span>
-          <a href="/guide">双拼键位表大全</a>
+          <a href="/guide/">双拼键位表大全</a>
           <span aria-hidden="true">/</span>
           <span>${escapeHtml(scheme.name)}</span>
         </nav>
@@ -918,8 +918,8 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
         </div>
 
         <div class="cta-sub-links">
-          <a class="link-underline" href="/guide">← 返回双拼键位表大全</a>
-          <a class="link-underline" href="/tips">查看前后鼻音/平翘舌提速指南</a>
+          <a class="link-underline" href="/guide/">← 返回双拼键位表大全</a>
+          <a class="link-underline" href="/tips/">查看前后鼻音/平翘舌提速指南</a>
           ${otherSchemeLinks}
         </div>`;
 
@@ -929,7 +929,7 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
       '@type': 'Article',
       headline: meta.pageTitle,
       description: meta.description,
-      url: `${SITE_ORIGIN}/guide/${slug}`,
+      url: `${SITE_ORIGIN}/guide/${slug}/`,
       inLanguage: 'zh-CN',
       author: { '@type': 'Organization', name: '双拼诊所 · Shuangpin Pulse' }
     },
@@ -938,8 +938,8 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: '双拼诊所', item: `${SITE_ORIGIN}/` },
-        { '@type': 'ListItem', position: 2, name: '双拼键位表大全', item: `${SITE_ORIGIN}/guide` },
-        { '@type': 'ListItem', position: 3, name: scheme.name, item: `${SITE_ORIGIN}/guide/${slug}` }
+        { '@type': 'ListItem', position: 2, name: '双拼键位表大全', item: `${SITE_ORIGIN}/guide/` },
+        { '@type': 'ListItem', position: 3, name: scheme.name, item: `${SITE_ORIGIN}/guide/${slug}/` }
       ]
     }
   ];
@@ -951,7 +951,7 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
       title: meta.pageTitle,
       description: meta.description,
       keywords: meta.keywords,
-      canonicalPath: `/guide/${slug}`,
+      canonicalPath: `/guide/${slug}/`,
       activeNav: 'guide',
       jsonLd,
       bodyHtml
@@ -1046,7 +1046,7 @@ function renderTipsPage(): StaticSeoPage {
           <ul class="list-clean">
             <li><strong>首键自动计时</strong>：载入全域稳健基准语料后，从你敲下第一个字母开始精确倒计时 60 秒，实时显示速度（字/分）与准确率。</li>
             <li><strong>准确率 ≥ 90% 计入周度稳健榜</strong>：相比单纯拼手速，稳健榜更看重高准确率下的有效输出；游客也可直接完成 60 秒压测，若成绩达标可在 15 分钟内通过邮箱验证码认领上榜。</li>
-            <li><strong>支持五大主流双拼方案</strong>：无论是 <a class="link-underline" href="/guide/ziranma">自然码</a>、<a class="link-underline" href="/guide/xiaohe">小鹤双拼</a>、<a class="link-underline" href="/guide/microsoft">微软双拼</a>、<a class="link-underline" href="/guide/sogou">搜狗双拼</a> 还是 <a class="link-underline" href="/guide/abc">智能 ABC</a>，均可同台分榜竞技。</li>
+            <li><strong>支持五大主流双拼方案</strong>：无论是 <a class="link-underline" href="/guide/ziranma/">自然码</a>、<a class="link-underline" href="/guide/xiaohe/">小鹤双拼</a>、<a class="link-underline" href="/guide/microsoft/">微软双拼</a>、<a class="link-underline" href="/guide/sogou/">搜狗双拼</a> 还是 <a class="link-underline" href="/guide/abc/">智能 ABC</a>，均可同台分榜竞技。</li>
           </ul>
         </section>
 
@@ -1060,7 +1060,7 @@ function renderTipsPage(): StaticSeoPage {
 
         <div class="cta-sub-links">
           <a class="link-underline" href="/?mode=clinical">直接进入 60s 压测 →</a>
-          <a class="link-underline" href="/guide">查阅五大双拼方案键位表大全 →</a>
+          <a class="link-underline" href="/guide/">查阅五大双拼方案键位表大全 →</a>
         </div>`;
 
   const jsonLd: Record<string, unknown>[] = [
@@ -1069,7 +1069,7 @@ function renderTipsPage(): StaticSeoPage {
       '@type': 'Article',
       headline: title,
       description,
-      url: `${SITE_ORIGIN}/tips`,
+      url: `${SITE_ORIGIN}/tips/`,
       inLanguage: 'zh-CN',
       author: { '@type': 'Organization', name: '双拼诊所 · Shuangpin Pulse' }
     },
@@ -1078,7 +1078,7 @@ function renderTipsPage(): StaticSeoPage {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: '双拼诊所', item: `${SITE_ORIGIN}/` },
-        { '@type': 'ListItem', position: 2, name: '双拼提速指南', item: `${SITE_ORIGIN}/tips` }
+        { '@type': 'ListItem', position: 2, name: '双拼提速指南', item: `${SITE_ORIGIN}/tips/` }
       ]
     }
   ];
@@ -1090,7 +1090,7 @@ function renderTipsPage(): StaticSeoPage {
       title,
       description,
       keywords,
-      canonicalPath: '/tips',
+      canonicalPath: '/tips/',
       activeNav: 'tips',
       jsonLd,
       bodyHtml

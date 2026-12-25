@@ -13,6 +13,9 @@
 /wechat-donate.jpg
   Cache-Control: public, max-age=2592000
 
+/qq-contact.jpg
+  Cache-Control: public, max-age=2592000
+
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 

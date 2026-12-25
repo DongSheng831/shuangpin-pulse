@@ -2977,6 +2977,71 @@ svg.ico {
   letter-spacing: 0.04em;
 }
 
+.contact-qr-frame {
+  border: 1px solid var(--line-hair);
+  background: #1c1d21;
+  display: inline-block;
+  overflow: hidden;
+}
+
+.contact-qr-img {
+  width: 220px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.contact-list {
+  width: 100%;
+  border-top: 1px solid var(--line-hair);
+  margin-top: 4px;
+  text-align: left;
+}
+
+.contact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line-hair);
+  font-size: 12.5px;
+}
+
+.contact-label {
+  width: 44px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.contact-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-primary);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.contact-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.contact-action {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line-hair);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.contact-action:hover {
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+
 .editorial-colophon {
   padding: 2px 0 14px;
   display: flex;

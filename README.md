@@ -146,5 +146,7 @@ npm run build     # 生成生产构建产物 (tsc -b && vite build -> dist/)
 
 ## 问题反馈
 
+- **QQ**：`3143721662`
+- **邮箱**：[Risingsun831@163.com](mailto:Risingsun831@163.com)
 - **Issues**：[https://github.com/DongSheng831/shuangpin-pulse/issues](https://github.com/DongSheng831/shuangpin-pulse/issues)
 - **致谢**：机械键盘实录音频切片改编自 [Mechvibes](https://github.com/hainguyents13/mechvibes)（CC BY 4.0）。

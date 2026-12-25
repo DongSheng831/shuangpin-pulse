@@ -1,3 +1,4 @@
+import { CONTACT_INFO } from '../core/contact';
 import { encodeSyllable } from '../core/pinyin/encoder';
 import { getKeyboardRows } from '../core/schemes/keyboardLayout';
 import { getSchemeSlug, listSchemes } from '../core/schemes/registry';
@@ -569,6 +570,11 @@ ${opts.bodyHtml}
           <a href="/guide/">键位表大全</a>
           ${footerSchemeLinks}
           <a href="/tips/">提速指南</a>
+        </div>
+        <div class="seo-footer-links" style="width:100%">
+          <span>故障与反馈：QQ ${escapeHtml(CONTACT_INFO.qq)}</span>
+          <a href="mailto:${escapeHtml(CONTACT_INFO.email)}">${escapeHtml(CONTACT_INFO.email)}</a>
+          <a href="${escapeHtml(CONTACT_INFO.githubIssuesUrl)}" target="_blank" rel="noopener noreferrer">GitHub Issues ↗</a>
         </div>
       </footer>
     </div>

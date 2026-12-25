@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isChunkLoadError, tryReloadForStaleChunk } from './components/AppErrorBoundary';
 import { LeadKeyboard } from './components/LeadKeyboard';
+import { CONTACT_INFO } from './core/contact';
 import { Masthead } from './components/Masthead';
 import { SegmentedDock } from './components/SegmentedDock';
 import { TypingStage, type DiagFeedback, type HintMode } from './components/TypingStage';
@@ -107,6 +109,9 @@ const ClinicalResultModal = lazy(() =>
   import('./components/ClinicalResultModal').then((m) => ({
     default: m.ClinicalResultModal
   }))
+);
+const ContactModal = lazy(() =>
+  import('./components/ContactModal').then((m) => ({ default: m.ContactModal }))
 );
 const DonateModal = lazy(() =>
   import('./components/DonateModal').then((m) => ({ default: m.DonateModal }))
@@ -393,6 +398,7 @@ export default function App() {
   const [syncClaimContext, setSyncClaimContext] = useState<LoginClaimContext | null>(null);
   const [posterOpen, setPosterOpen] = useState(false);
   const [donateOpen, setDonateOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const anyModalOpen =
     showOnboarding ||
@@ -407,7 +413,8 @@ export default function App() {
     aiSettingsOpen ||
     syncOpen ||
     posterOpen ||
-    donateOpen;
+    donateOpen ||
+    contactOpen;
 
   const [sessionMetrics, setSessionMetrics] = useState<{
     correct: number;
@@ -1237,6 +1244,12 @@ export default function App() {
             })
             .then((card) => {
               setMentorDiagnosis(card);
+            })
+            .catch((err) => {
+              if (isChunkLoadError(err) && tryReloadForStaleChunk()) {
+                return;
+              }
+              showToast('诊断模块加载失败，可稍后刷新重试');
             })
             .finally(() => {
               setMentorLoading(false);
@@ -2330,13 +2343,21 @@ export default function App() {
             赞赏支持
           </button>
           <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="colophon-donate-link"
+            onClick={() => setContactOpen(true)}
+          >
+            联系反馈
+          </button>
+          <span aria-hidden="true">·</span>
           <a
-            href="https://github.com/DongSheng831/shuangpin-pulse/issues"
+            href={CONTACT_INFO.githubIssuesUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="colophon-nav-link"
           >
-            反馈建议
+            GitHub Issues
           </a>
         </div>
         <details className="colophon-guide">
@@ -2376,6 +2397,16 @@ export default function App() {
       {donateOpen && (
         <Suspense fallback={null}>
           <DonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
+        </Suspense>
+      )}
+
+      {contactOpen && (
+        <Suspense fallback={null}>
+          <ContactModal
+            open={contactOpen}
+            onClose={() => setContactOpen(false)}
+            onToast={showToast}
+          />
         </Suspense>
       )}
 

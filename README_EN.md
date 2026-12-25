@@ -99,5 +99,7 @@ npm run build     # Production build (tsc -b && vite build)
 
 ## Contributing & Acknowledgments
 
+- **QQ**: `3143721662`
+- **Email**: [Risingsun831@163.com](mailto:Risingsun831@163.com)
 - **Issues & Feedback**: [GitHub Issues](https://github.com/DongSheng831/shuangpin-pulse/issues)
 - **Acknowledgments**: Mechanical keyboard audio slices adapted from [Mechvibes](https://github.com/hainguyents13/mechvibes) (CC BY 4.0).

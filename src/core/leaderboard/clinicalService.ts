@@ -1,9 +1,4 @@
-import type { ArticleItem } from '../corpus/presets';
-import {
-  loadRecentClinicalLeads,
-  pickMultiTopicClinicalArticles,
-  saveRecentClinicalLeads
-} from '../corpus/shuffleQueue';
+import { buildClinicalPassage } from '../corpus/clinicalPassage';
 import type { SchemeId } from '../schemes/types';
 import { getSupabaseClientAsync, isSupabaseConfigured } from '../sync/supabaseClient';
 import {
@@ -225,28 +220,7 @@ export function validateCallsign(raw: string): {
   return { ok: true, value: trimmed };
 }
 
-let inMemoryRecentClinicalLeads: string[] = [];
-
-export function buildClinicalPassage(): ArticleItem {
-  const storedLeads = loadRecentClinicalLeads();
-  const recentLeads =
-    storedLeads.length > 0 ? storedLeads : inMemoryRecentClinicalLeads;
-  const { articles, nextRecentLeadIds } = pickMultiTopicClinicalArticles(
-    10,
-    recentLeads
-  );
-  inMemoryRecentClinicalLeads = nextRecentLeadIds;
-  saveRecentClinicalLeads(nextRecentLeadIds);
-
-  return {
-    id: `clinical-${articles[0]?.id || Date.now()}`,
-    topic: articles[0]?.topic || 'tech',
-    topicLabel: '60s 压测',
-    title: '全域稳健基准',
-    focus: `首键触发 60 秒倒计时 · 准确率 ≥ ${BOARD_MIN_ACCURACY.toFixed(2)}% 计入本周稳健榜`,
-    text: articles.map((item) => item.text).join('')
-  };
-}
+export { buildClinicalPassage };
 
 export async function startClinicalSession(
   schemeId: SchemeId

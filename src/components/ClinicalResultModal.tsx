@@ -13,6 +13,7 @@ import {
   type PendingGuestClaim
 } from '../core/leaderboard/clinicalService';
 import { RetentionHintLine } from './RetentionHintLine';
+import { ModalCloseButton } from './ModalCloseButton';
 
 export interface ClinicalSubmitState {
   status: 'idle' | 'submitting' | 'recorded' | 'error';
@@ -205,9 +206,7 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
             <div className="board-issue-eyebrow">{issueLabel}</div>
             <div className="modal-title">60 秒临床压测报告 · {schemeName}</div>
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body">

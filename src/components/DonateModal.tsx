@@ -1,4 +1,5 @@
 import React from 'react';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface DonateModalProps {
   open: boolean;
@@ -21,9 +22,7 @@ export const DonateModal: React.FC<DonateModalProps> = ({ open, onClose }) => {
       <div className="modal-panel donate-modal-panel">
         <div className="modal-head">
           <div className="modal-title">赞赏支持</div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body donate-body">

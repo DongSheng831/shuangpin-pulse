@@ -12,6 +12,7 @@ import {
 } from '../core/leaderboard/clinicalService';
 import { listSchemes } from '../core/schemes/registry';
 import type { SchemeId } from '../core/schemes/types';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface WeeklyBoardDrawerProps {
   open: boolean;
@@ -176,9 +177,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
             >
               {loading ? '刷新中' : '刷新'}
             </button>
-            <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-              ✕
-            </button>
+            <ModalCloseButton onClick={onClose} />
           </div>
         </div>
 
@@ -190,7 +189,14 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
               role="tab"
               aria-selected={selectedSchemeId === s.id}
               className={`board-scheme-tab ${selectedSchemeId === s.id ? 'active' : ''}`}
-              onClick={() => setSelectedSchemeId(s.id)}
+              onClick={() => {
+                if (s.id !== selectedSchemeId) {
+                  setEntries([]);
+                  setLoadError(null);
+                  setLoading(true);
+                  setSelectedSchemeId(s.id);
+                }
+              }}
             >
               {s.shortName}
             </button>
@@ -268,60 +274,54 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
           ) : entries.length === 0 ? (
             <div className="board-empty">
               <div>本周该方案暂无入榜记录</div>
-              <button
-                type="button"
-                className="btn-mag primary"
-                style={{ marginTop: 12 }}
-                onClick={onStartClinical}
-              >
-                开启 60 秒压测抢占席位
-              </button>
+              <div className="board-empty-sub">
+                完成 60 秒压测且准确率 ≥ {BOARD_MIN_ACCURACY.toFixed(2)}% 即可入榜
+              </div>
             </div>
           ) : (
-            <table className="board-table">
-              <thead>
-                <tr>
-                  <th style={{ width: 52 }}>NO.</th>
-                  <th>CALLSIGN</th>
-                  <th className="num-col">WPM</th>
-                  <th className="num-col">ACC</th>
-                  <th className="num-col">TIME</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((row) => {
-                  const isMe = Boolean(profile?.callsign && row.callsign === profile.callsign);
-                  return (
-                    <tr
-                      key={`${row.rank_no}-${row.callsign}-${row.submitted_at}`}
-                      className={isMe ? 'is-me' : ''}
-                    >
-                      <td className="num-col rank-col">
-                        {String(row.rank_no).padStart(2, '0')}
-                      </td>
-                      <td className="callsign-col">
-                        <span>{row.callsign}</span>
-                        {isMe && <span className="me-mark">ME</span>}
-                      </td>
-                      <td className="num-col">{row.wpm.toFixed(1)}</td>
-                      <td className="num-col">{row.accuracy.toFixed(2)}%</td>
-                      <td className="num-col time-col">
-                        {formatBoardTimestamp(row.submitted_at)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className={`board-table-wrap ${loading ? 'is-loading' : ''}`}>
+              <table className="board-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 52 }}>NO.</th>
+                    <th>CALLSIGN</th>
+                    <th className="num-col">速度</th>
+                    <th className="num-col">准确率</th>
+                    <th className="num-col">时间</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((row) => {
+                    const isMe = Boolean(profile?.callsign && row.callsign === profile.callsign);
+                    return (
+                      <tr
+                        key={`${row.rank_no}-${row.callsign}-${row.submitted_at}`}
+                        className={isMe ? 'is-me' : ''}
+                      >
+                        <td className="num-col rank-col">
+                          {String(row.rank_no).padStart(2, '0')}
+                        </td>
+                        <td className="callsign-col">
+                          <span>{row.callsign}</span>
+                          {isMe && <span className="me-mark">ME</span>}
+                        </td>
+                        <td className="num-col">{row.wpm.toFixed(1)}</td>
+                        <td className="num-col">{row.accuracy.toFixed(2)}%</td>
+                        <td className="num-col time-col">
+                          {formatBoardTimestamp(row.submitted_at)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
         <div className="drawer-foot">
-          <button type="button" className="btn-mag" onClick={onClose}>
-            关闭
-          </button>
           <button type="button" className="btn-mag primary" onClick={onStartClinical}>
-            去打一轮 60 秒压测
+            去打一轮 60 秒压测 →
           </button>
         </div>
       </aside>

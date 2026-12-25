@@ -37,6 +37,7 @@ import {
   type ArticleItem,
   type CampCategory
 } from './core/corpus/meta';
+import { buildClinicalPassage } from './core/corpus/clinicalPassage';
 import { MIXED_ARTICLES } from './core/corpus/mixedCorpus';
 import {
   loadRecentArticleHistory,
@@ -345,18 +346,7 @@ export default function App() {
 
   useEffect(() => {
     if (initialUrlParams.mode !== 'clinical' || clinicalPassage) return;
-    let active = true;
-    void importWithRecovery(() => import('./core/leaderboard/clinicalService'))
-      .then(({ buildClinicalPassage }) => {
-        if (!active) return;
-        setClinicalPassage(buildClinicalPassage());
-      })
-      .catch(() => {
-        if (active) showToastRef.current('压测语料加载失败，请刷新重试');
-      });
-    return () => {
-      active = false;
-    };
+    setClinicalPassage(buildClinicalPassage());
   }, [clinicalPassage, initialUrlParams.mode]);
 
   const currentArticle: ArticleItem = useMemo(() => {
@@ -847,30 +837,17 @@ export default function App() {
   const enterClinicalMode = useCallback(
     (freshPassage = true) => {
       ensureCloudAuthReady();
-      const applyPassage = (passage: ArticleItem) => {
-        setPracticeMode('clinical');
-        setClinicalPassage(passage);
-        setCustomArticle(null);
-        setCoachBanner(null);
-        setWeeklyBoardOpen(false);
-        const nextTokens = tokenizeText(passage.text, scheme);
-        resetTypingState(nextTokens);
-      };
-
-      if (!freshPassage && clinicalPassage) {
-        applyPassage(clinicalPassage);
-        return;
-      }
-
-      void importWithRecovery(() => import('./core/leaderboard/clinicalService'))
-        .then(({ buildClinicalPassage }) => {
-          applyPassage(buildClinicalPassage());
-        })
-        .catch(() => {
-          showToast('60s 压测语料加载失败，请稍后重试');
-        });
+      const passage =
+        !freshPassage && clinicalPassage ? clinicalPassage : buildClinicalPassage();
+      setPracticeMode('clinical');
+      setClinicalPassage(passage);
+      setCustomArticle(null);
+      setCoachBanner(null);
+      setWeeklyBoardOpen(false);
+      const nextTokens = tokenizeText(passage.text, scheme);
+      resetTypingState(nextTokens);
     },
-    [clinicalPassage, ensureCloudAuthReady, resetTypingState, scheme, showToast, tokenizeText]
+    [clinicalPassage, ensureCloudAuthReady, resetTypingState, scheme, tokenizeText]
   );
 
   const exitClinicalMode = useCallback(() => {
@@ -2276,29 +2253,26 @@ export default function App() {
         </div>
         <div className="metrics-strip tabular-nums">
           {practiceMode === 'clinical' ? (
+            <button
+              type="button"
+              className="link-subtle"
+              onClick={exitClinicalMode}
+            >
+              退出压测
+            </button>
+          ) : (
             <>
-              <span
-                className={`metric-item clinical-timer ${
-                  clinicalPhase === 'running' && clinicalRemainingSec <= 10 ? 'urgent' : ''
-                }`}
-              >
-                剩余<strong>{clinicalRemainingSec}s</strong>
+              <span className="metric-item">
+                进度<strong>{doneHan} / {totalHan}</strong>
               </span>
               <span className="metric-item">
-                已打<strong>{doneHan}</strong> 字
+                速度<strong>{sessionMetrics.wpm}</strong> 字/分
+              </span>
+              <span className="metric-item">
+                准确<strong>{sessionMetrics.acc}%</strong>
               </span>
             </>
-          ) : (
-            <span className="metric-item">
-              进度<strong>{doneHan} / {totalHan}</strong>
-            </span>
           )}
-          <span className="metric-item">
-            速度<strong>{sessionMetrics.wpm}</strong> 字/分
-          </span>
-          <span className="metric-item">
-            准确<strong>{sessionMetrics.acc}%</strong>
-          </span>
         </div>
       </div>
 
@@ -2554,6 +2528,7 @@ export default function App() {
             wrongCount={sessionMetrics.wrong}
             wrongChars={sessionMetrics.wrongChars}
             slowChars={slowChars}
+            charTimings={sessionMetrics.chars}
             telemetry={mentorTelemetry}
             mentorDiagnosis={mentorDiagnosis}
             mentorLoading={mentorLoading}

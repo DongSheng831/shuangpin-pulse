@@ -26,7 +26,10 @@ export const CloudBackupNudge: React.FC<CloudBackupNudgeProps> = ({
   return (
     <div className="cloud-backup-nudge">
       <span className="cloud-backup-text tabular-nums">
-        已记录 {sessionCount} 轮诊断与 {wrongCharCount} 个高频错字（当前仅存于本机浏览器，清理缓存将丢失）
+        {sessionCount > 0
+          ? `已完成 ${sessionCount} 轮完整练习 · 累计收录 ${wrongCharCount} 个历史错字`
+          : `累计收录 ${wrongCharCount} 个历史错字`}
+        （仅存于本机浏览器，清理缓存将丢失）
       </span>
       <button
         type="button"

@@ -140,13 +140,17 @@ function getRetroflexSummary(scheme: ShuangpinScheme): string {
 }
 
 const SHARED_OLED_CSS = `
-:root {
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
   --bg-oled: #000000;
   --bg-card: #0A0A0A;
   --bg-key: #111111;
+  --bg-th: #050505;
   --ink-primary: #F2F0EA;
-  --ink-secondary: #A3A19B;
-  --ink-muted: #6E6C66;
+  --ink-secondary: #B5B2AA;
+  --ink-muted: #9A978F;
+  --ink-btn-text: #000000;
   --line-hair: rgba(242, 240, 234, 0.14);
   --line-strong: rgba(242, 240, 234, 0.72);
   --vermilion: #E55342;
@@ -155,7 +159,22 @@ const SHARED_OLED_CSS = `
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-oled: #FAF9F6;
+  --bg-card: #F3F1EC;
+  --bg-key: #FFFFFF;
+  --bg-th: #ECEAE3;
+  --ink-primary: #111111;
+  --ink-secondary: #525252;
+  --ink-muted: #666666;
+  --ink-btn-text: #FAF9F6;
+  --line-hair: rgba(17, 17, 17, 0.14);
+  --line-strong: rgba(17, 17, 17, 0.78);
+  --vermilion: #C43425;
+  --vermilion-soft: rgba(196, 52, 37, 0.09);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line-hair) transparent; }
 html, body {
   min-height: 100%;
   background: var(--bg-oled);
@@ -212,6 +231,35 @@ a { color: inherit; text-decoration: none; }
   color: var(--ink-primary);
   border-bottom-color: var(--ink-primary);
 }
+.seo-theme-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--line-hair);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  border-radius: 2px;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+.seo-theme-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--line-strong);
+  background: var(--bg-card);
+}
+.seo-theme-btn svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-theme="dark"] .seo-ico-moon { display: none; }
+[data-theme="light"] .seo-ico-sun { display: none; }
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -300,8 +348,14 @@ th {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--ink-muted);
-  background: #050505;
+  background: var(--bg-th);
   white-space: nowrap;
+}
+.table-footnote {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-muted);
 }
 tr:last-child td { border-bottom: none; }
 code, .mono {
@@ -323,6 +377,18 @@ code, .mono {
   gap: 14px;
   margin-top: 16px;
 }
+@media (min-width: 760px) {
+  .cards-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .cards-grid .card:nth-child(1),
+  .cards-grid .card:nth-child(2) {
+    grid-column: span 3;
+  }
+  .cards-grid .card:nth-child(n+3) {
+    grid-column: span 2;
+  }
+}
 .card {
   background: var(--bg-card);
   border: 1px solid var(--line-hair);
@@ -339,17 +405,32 @@ code, .mono {
 }
 .card-meta {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-muted);
 }
 .card-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--line-hair);
   font-size: 13px;
+}
+.card-action-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.card-action-btn:hover {
+  background: var(--ink-primary);
+  color: var(--ink-btn-text);
 }
 .link-underline {
   color: var(--ink-primary);
@@ -536,7 +617,7 @@ code, .mono {
   justify-content: center;
   padding: 11px 22px;
   background: var(--ink-primary);
-  color: #000000;
+  color: var(--ink-btn-text);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -630,6 +711,13 @@ function renderHtmlDocument(opts: PageLayoutOptions): string {
     <script type="application/ld+json">
 ${jsonLdScript}
     </script>
+    <script>
+      try {
+        var raw = localStorage.getItem('shuangpin_pulse_prefs_v1');
+        var t = raw ? JSON.parse(raw).theme : localStorage.getItem('shuangpin_seo_theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
     <style>${SHARED_OLED_CSS}</style>
   </head>
   <body>
@@ -641,8 +729,37 @@ ${jsonLdScript}
           <a href="/guide/"${opts.activeNav === 'guide' ? ' class="active"' : ''}>双拼键位表</a>
           <a href="/tips/"${opts.activeNav === 'tips' ? ' class="active"' : ''}>提速指南</a>
           <a href="/?mode=clinical">60s 压测</a>
+          <button type="button" id="seo-theme-toggle" class="seo-theme-btn" title="切换白刊/墨刊主题" aria-label="切换白刊/墨刊主题">
+            <svg class="seo-ico-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5" />
+              <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" />
+            </svg>
+            <svg class="seo-ico-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+            </svg>
+          </button>
         </nav>
       </header>
+      <script>
+        (function(){
+          var btn = document.getElementById('seo-theme-toggle');
+          if (!btn) return;
+          btn.addEventListener('click', function(){
+            var cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+            var next = cur === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            try {
+              localStorage.setItem('shuangpin_seo_theme', next);
+              var raw = localStorage.getItem('shuangpin_pulse_prefs_v1');
+              if (raw) {
+                var p = JSON.parse(raw);
+                p.theme = next;
+                localStorage.setItem('shuangpin_pulse_prefs_v1', JSON.stringify(p));
+              }
+            } catch (e) {}
+          });
+        })();
+      </script>
       <main>
 ${opts.bodyHtml}
       </main>
@@ -706,7 +823,7 @@ function renderGuideOverviewPage(): StaticSeoPage {
         </div>
         <div class="card-actions">
           <a class="link-underline" href="/guide/${slug}/">看键位图 →</a>
-          <a class="link-muted" href="/?scheme=${s.id}">直接开练</a>
+          <a class="card-action-btn" href="/?scheme=${s.id}">直接开练 →</a>
         </div>
       </article>`;
     })
@@ -1119,7 +1236,7 @@ function renderTipsPage(): StaticSeoPage {
                 <tr>
                   <td><strong>平翘舌混淆</strong></td>
                   <td>z/c/s 与 zh/ch/sh 混打（如「资/知」「四/是」）</td>
-                  <td>顶栏支持一键切入「平翘舌专项营」，高密度强化对比词组</td>
+                  <td>顶栏「专项训练 → 平翘舌」一键切入，高密度强化对比词组</td>
                 </tr>
                 <tr>
                   <td><strong>n/l 与 f/h 混淆</strong></td>
@@ -1139,6 +1256,7 @@ function renderTipsPage(): StaticSeoPage {
               </tbody>
             </table>
           </div>
+          <p class="table-footnote">注：上表按训练处方将 9 个独立诊断维度归并为 5 类展示——语音基础含 3 维（前后鼻音、平翘舌、n/l 与 f/h），映射记忆含 2 维（方案韵母盲区、零声母规则遗忘），习惯与物理指法含 4 维（全拼习惯干扰、跨方案键位干扰、相邻键物理误触、抢键倒序顺拐）。</p>
         </section>
 
         <section class="section">

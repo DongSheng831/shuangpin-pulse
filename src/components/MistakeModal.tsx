@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface MistakeModalProps {
   open: boolean;
@@ -42,14 +43,7 @@ export const MistakeModal: React.FC<MistakeModalProps> = ({
       <div className="modal-panel narrow">
         <div className="modal-head">
           <div className="modal-title">现实错词投喂箱</div>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={onClose}
-            aria-label="关闭"
-          >
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body">

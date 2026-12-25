@@ -30,7 +30,7 @@ export interface RunMentorDiagnosisParams {
 const L2_QUOTA_CACHE_KEY = 'shuangpin_pulse_l2_quota_v1';
 let l2BurstCooldownUntilMs = 0;
 
-function getTodayStr(): string {
+function getShanghaiQuotaDateStr(): string {
   const nowUtcMs = Date.now() + 8 * 3600 * 1000;
   return new Date(nowUtcMs).toISOString().slice(0, 10);
 }
@@ -41,7 +41,7 @@ function isL2QuotaExhaustedToday(): boolean {
     const raw = localStorage.getItem(L2_QUOTA_CACHE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw) as { date?: string; exhausted?: boolean };
-    return parsed.date === getTodayStr() && Boolean(parsed.exhausted);
+    return parsed.date === getShanghaiQuotaDateStr() && Boolean(parsed.exhausted);
   } catch {
     return false;
   }
@@ -52,7 +52,7 @@ function markL2QuotaExhaustedToday(): void {
   try {
     localStorage.setItem(
       L2_QUOTA_CACHE_KEY,
-      JSON.stringify({ date: getTodayStr(), exhausted: true })
+      JSON.stringify({ date: getShanghaiQuotaDateStr(), exhausted: true })
     );
   } catch {
     // Ignore storage errors

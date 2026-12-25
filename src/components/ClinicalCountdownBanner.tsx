@@ -106,9 +106,9 @@ export const ClinicalCountdownBanner: React.FC<ClinicalCountdownBannerProps> = (
         </div>
 
         <div className="chrono-flank chrono-flank-right tabular-nums">
-          <span className="chrono-eyebrow">LIVE TELEMETRY</span>
+          <span className="chrono-eyebrow">LIVE METRICS</span>
           <span className="chrono-telemetry">
-            {doneHan} 字 · {wpm} WPM · {acc}%
+            已打 {doneHan} 字 · {wpm} 字/分 · 准确 {acc}%
           </span>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { CONTACT_INFO } from '../core/contact';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface ContactModalProps {
   open: boolean;
@@ -54,14 +55,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
       <div className="modal-panel donate-modal-panel">
         <div className="modal-head">
           <div className="modal-title">联系与故障反馈</div>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={onClose}
-            aria-label="关闭"
-          >
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body donate-body">

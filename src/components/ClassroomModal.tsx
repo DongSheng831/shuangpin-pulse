@@ -8,6 +8,7 @@ import {
 } from '../core/corpus/classroom';
 import { PHONETIC_FAMILIES } from '../core/diagnosis/phoneticFamilies';
 import type { ShuangpinScheme } from '../core/schemes/types';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface ClassroomModalProps {
   open: boolean;
@@ -83,9 +84,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
             >
               {slowMode ? '语速：慢速 0.72x' : '语速：标准 0.9x'}
             </button>
-            <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-              ✕
-            </button>
+            <ModalCloseButton onClick={onClose} />
           </div>
         </div>
 

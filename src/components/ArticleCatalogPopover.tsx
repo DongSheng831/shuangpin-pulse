@@ -6,6 +6,7 @@ import {
   type ArticleItem,
   type TopicGenre
 } from '../core/corpus/presets';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface ArticleCatalogPopoverProps {
   open: boolean;
@@ -52,14 +53,11 @@ export const ArticleCatalogPopover: React.FC<ArticleCatalogPopoverProps> = ({
           <span className="catalog-head-count tabular-nums">
             {filteredArticles.length} 篇
           </span>
-          <button
-            type="button"
+          <ModalCloseButton
             className="catalog-close-btn"
             onClick={onClose}
-            aria-label="关闭目录"
-          >
-            ✕
-          </button>
+            ariaLabel="关闭目录"
+          />
         </div>
       </div>
 

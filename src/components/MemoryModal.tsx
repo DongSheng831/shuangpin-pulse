@@ -1,8 +1,9 @@
 import React, { useRef } from 'react';
-import { getTodayStr } from '../core/memory/db';
+import { buildLocal14DayTrend } from '../core/memory/db';
 import { getDueReviewChars, getMasteredChars } from '../core/memory/srs';
 import type { UserArchive } from '../core/memory/types';
 import { CloudBackupNudge } from './CloudBackupNudge';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface MemoryModalProps {
   open: boolean;
@@ -38,37 +39,15 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
   );
 
   const now = Date.now();
+  const totalWrongChars = Object.values(archive.charMemory).filter(
+    (m) => m.err >= 1
+  ).length;
   const dueItems = getDueReviewChars(archive.charMemory, now, 16);
   const dueCount = dueItems.filter((d) => d.isDue).length;
   const masteredItems = getMasteredChars(archive.charMemory, 16);
 
-  const bars: Array<{ key: string; label: string; title: string; height: number; empty: boolean }> = [];
-  const baseDate = new Date();
-  for (let i = 13; i >= 0; i--) {
-    const dt = new Date(baseDate);
-    dt.setDate(baseDate.getDate() - i);
-    const key = getTodayStr(dt);
-    const rec = archive.dailyHistory[key];
-    const label = `${dt.getMonth() + 1}/${dt.getDate()}`;
-    if (rec && rec.correct + rec.wrong > 0) {
-      const acc = Math.round((rec.correct / (rec.correct + rec.wrong)) * 100);
-      bars.push({
-        key,
-        label,
-        title: `${key} · 准确率 ${acc}% · 练字 ${rec.chars}`,
-        height: Math.max(12, Math.round((acc / 100) * 76)),
-        empty: false
-      });
-    } else {
-      bars.push({
-        key,
-        label,
-        title: `${key} · 未训练`,
-        height: 3,
-        empty: true
-      });
-    }
-  }
+  const { bars, activeDays } = buildLocal14DayTrend(archive.dailyHistory);
+  const activeBars = bars.filter((b) => b.acc !== null);
 
   return (
     <div
@@ -83,155 +62,199 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
       <div className="modal-panel">
         <div className="modal-head">
           <div className="modal-title">长期记忆与成长档案</div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
-        <div className="modal-body">
+        <div className="modal-body modal-body-compact">
           <CloudBackupNudge
             isSignedIn={isSignedIn}
             archive={archive}
             onOpenSync={onOpenSync}
           />
 
-          <div className="stat-row">
+          <div className="stat-row stat-row-compact">
             <div className="stat-box">
               <div className="stat-label">累计训练天数</div>
-              <div className="stat-val">{days.length}</div>
+              <div className="stat-val tabular-nums">{days.length}</div>
             </div>
             <div className="stat-box">
               <div className="stat-label">完成篇数</div>
-              <div className="stat-val">{totalSessions}</div>
+              <div className="stat-val tabular-nums">{totalSessions}</div>
             </div>
             <div className="stat-box">
               <div className="stat-label">累计打字量</div>
-              <div className="stat-val">{totalChars}</div>
+              <div className="stat-val tabular-nums">{totalChars}</div>
             </div>
             <div className="stat-box">
               <div className="stat-label">SRS 待复习</div>
-              <div className="stat-val" style={{ color: 'var(--vermilion)' }}>
+              <div
+                className="stat-val tabular-nums"
+                style={{
+                  color:
+                    dueCount > 0
+                      ? 'var(--vermilion)'
+                      : totalChars > 0
+                        ? 'var(--pine)'
+                        : 'var(--ink-secondary)'
+                }}
+              >
                 {dueCount}
               </div>
             </div>
           </div>
 
-          <div>
+          <section>
             <div className="field-label">近 14 天准确率趋势</div>
-            <div className="chart-14d">
-              {bars.map((b) => (
-                <div key={b.key} className="chart-col" title={b.title}>
-                  <div
-                    className={`chart-bar ${b.empty ? 'empty' : ''}`}
-                    style={{ height: `${b.height}px` }}
-                  />
-                  <span className="chart-day">{b.label}</span>
+            {activeDays < 3 ? (
+              <div className="trend-cold-strip">
+                <div className="trend-cold-pills tabular-nums">
+                  {activeBars.length > 0 ? (
+                    activeBars.map((b) => (
+                      <span key={b.key} className="trend-cold-pill">
+                        <strong>{b.isToday ? '今日' : b.label}</strong> · {b.acc}%（{b.chars} 字）
+                      </span>
+                    ))
+                  ) : (
+                    <span className="trend-cold-empty">尚无训练记录</span>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
+                <span className="trend-cold-note">
+                  累计满 3 个训练日后解锁 14 天准确率柱状趋势图
+                </span>
+              </div>
+            ) : (
+              <div className="chart-14d-wrap">
+                <div className="chart-ref-line" aria-hidden="true">
+                  <span className="chart-ref-label tabular-nums">95%</span>
+                </div>
+                <div className="chart-14d">
+                  {bars.map((b) => {
+                    const heightPx =
+                      b.acc !== null ? Math.max(12, Math.round((b.acc / 100) * 76)) : 3;
+                    return (
+                      <div key={b.key} className="chart-col" title={b.title}>
+                        {b.acc !== null && (
+                          <span className="chart-val tabular-nums">{b.acc}%</span>
+                        )}
+                        <div
+                          className={`chart-bar ${b.acc === null ? 'empty' : ''}`}
+                          style={{ height: `${heightPx}px` }}
+                        />
+                        <span
+                          className={`chart-day tabular-nums ${
+                            b.isToday ? 'today' : ''
+                          }`}
+                        >
+                          {b.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
 
-          <div>
-            <div className="field-label">
-              艾宾浩斯复习队列与顽固错字（按 1→3→7→14 天间隔巩固）
+          <section>
+            <div className="field-label tabular-nums">
+              历史错字与复习队列（累计 {totalWrongChars} 字 · 1→3→7→14 天间隔巩固）
             </div>
-            <div className="chip-wrap">
-              {dueItems.length > 0 ? (
-                dueItems.map(({ char, entry, isDue }) => (
+            {dueItems.length > 0 ? (
+              <div className="chip-wrap">
+                {dueItems.map(({ char, entry, isDue }) => (
                   <span
                     key={char}
-                    className={`word-chip ${isDue ? 'stubborn' : ''}`}
+                    className={`mem-word-chip ${isDue ? 'is-due' : ''}`}
                   >
-                    {char}{' '}
-                    <small>
-                      {entry.lastPy} [{entry.lastCode.toUpperCase()}] · 错
-                      {entry.err}次{isDue ? ' · 待复习' : ''}
-                    </small>
+                    <span className="mem-chip-han">{char}</span>
+                    <span className="mem-chip-meta">
+                      {entry.lastPy} · {(entry.lastCode || '--').toUpperCase()}
+                    </span>
+                    {entry.err >= 2 && (
+                      <span className="mem-chip-count tabular-nums">
+                        ×{entry.err}
+                      </span>
+                    )}
+                    {isDue && <span className="mem-chip-due-dot" title="今日待复习" />}
                   </span>
-                ))
-              ) : (
-                <span style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-                  暂无顽固错字，继续保持！
-                </span>
-              )}
-            </div>
-          </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mem-inline-empty">
+                历史错字队列 · 暂无待复习错字，继续保持！
+              </div>
+            )}
+          </section>
 
-          <div>
-            <div className="field-label">已攻克错字勋章</div>
-            <div className="chip-wrap">
-              {masteredItems.length > 0 ? (
-                masteredItems.map(({ char, entry }) => (
+          {masteredItems.length > 0 ? (
+            <section>
+              <div className="field-label tabular-nums">
+                已攻克错字勋章（{masteredItems.length}）
+              </div>
+              <div className="chip-wrap">
+                {masteredItems.map(({ char, entry }) => (
                   <span key={char} className="word-chip mastered">
                     ✓ {char} <small>{entry.lastPy}</small>
                   </span>
-                ))
-              ) : (
-                <span style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-                  将顽固错字跨天间隔巩固至第 3 阶段即可点亮勋章。
-                </span>
-              )}
+                ))}
+              </div>
+            </section>
+          ) : (
+            <div className="mem-inline-empty">
+              已攻克错字勋章 · 暂无（历史错字跨天间隔巩固至第 3 阶段自动点亮）
             </div>
-          </div>
+          )}
 
-          <div>
-            <div className="field-label">AI 教练长期备忘录</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {archive.aiMemos.length > 0 ? (
-                archive.aiMemos.slice(0, 5).map((m, idx) => (
-                  <div
-                    key={`${m.date}-${idx}`}
-                    style={{
-                      padding: '10px 12px',
-                      border: '1px solid var(--line-hair)',
-                      background: 'var(--bg-paper)',
-                      fontSize: 12.5
-                    }}
-                  >
+          {archive.aiMemos.length > 0 ? (
+            <section>
+              <div className="field-label">AI 教练长期备忘录</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {archive.aiMemos.slice(0, 5).map((m, idx) => (
+                  <div key={`${m.date}-${idx}`} className="mem-memo-row">
                     <strong>{m.date}</strong> · {m.text}
                   </div>
-                ))
-              ) : (
-                <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
-                  使用「✨ 靶向特训」后，教练的复盘备忘会自动沉淀在这里。
-                </div>
-              )}
+                ))}
+              </div>
+            </section>
+          ) : (
+            <div className="mem-inline-empty">
+              AI 教练长期备忘录 · 暂无（使用「✨ 靶向特训」后自动沉淀复盘）
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="modal-foot">
-          <button type="button" className="btn-mag" onClick={onExportBackup}>
-            导出 JSON 备份
-          </button>
-          <button
-            type="button"
-            className="btn-mag"
-            onClick={() => fileRef.current?.click()}
-          >
-            导入恢复
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".json"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              const reader = new FileReader();
-              reader.onload = (ev) => {
-                if (typeof ev.target?.result === 'string') {
-                  onImportBackup(ev.target.result);
-                }
-              };
-              reader.readAsText(file);
-              e.target.value = '';
-            }}
-          />
-          <button type="button" className="btn-mag primary" onClick={onClose}>
-            关闭
-          </button>
+        <div className="modal-foot modal-foot-split">
+          <div className="modal-foot-left">
+            <button type="button" className="foot-aux-link" onClick={onExportBackup}>
+              导出 JSON 备份
+            </button>
+            <button
+              type="button"
+              className="foot-aux-link"
+              onClick={() => fileRef.current?.click()}
+            >
+              导入恢复
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                  if (typeof ev.target?.result === 'string') {
+                    onImportBackup(ev.target.result);
+                  }
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+              }}
+            />
+          </div>
+          <span className="mem-foot-note">数据实时保存在本地浏览器</span>
         </div>
       </div>
     </div>

@@ -22,6 +22,59 @@ export function getTodayStr(date = new Date()): string {
   ).padStart(2, '0')}`;
 }
 
+export interface TrendDayBar {
+  key: string;
+  label: string;
+  acc: number | null;
+  chars: number;
+  isToday: boolean;
+  title: string;
+}
+
+/**
+ * Builds a 14-day accuracy trend strictly anchored to the user's local calendar midnight.
+ */
+export function buildLocal14DayTrend(
+  dailyHistory: Record<string, DailyRecord>,
+  anchorDate = new Date()
+): { bars: TrendDayBar[]; activeDays: number } {
+  const y = anchorDate.getFullYear();
+  const m = anchorDate.getMonth();
+  const d = anchorDate.getDate();
+  const bars: TrendDayBar[] = [];
+  let activeDays = 0;
+
+  for (let i = 13; i >= 0; i--) {
+    const dt = new Date(y, m, d - i, 0, 0, 0, 0);
+    const key = getTodayStr(dt);
+    const label = `${dt.getMonth() + 1}/${dt.getDate()}`;
+    const rec = dailyHistory[key];
+    if (rec && rec.correct + rec.wrong > 0) {
+      const acc = Math.round((rec.correct / (rec.correct + rec.wrong)) * 100);
+      activeDays += 1;
+      bars.push({
+        key,
+        label,
+        acc,
+        chars: rec.chars,
+        isToday: i === 0,
+        title: `${key} · 准确率 ${acc}% · 练字 ${rec.chars}`
+      });
+    } else {
+      bars.push({
+        key,
+        label,
+        acc: null,
+        chars: 0,
+        isToday: i === 0,
+        title: `${key} · 未训练`
+      });
+    }
+  }
+
+  return { bars, activeDays };
+}
+
 function emptyBucket(): DiagBucket {
   return { count: 0, examples: [], lastErrorAt: 0, recentCorrectStreak: 0 };
 }

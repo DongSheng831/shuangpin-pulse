@@ -3,11 +3,15 @@
    ========================================================================== */
 :root,
 [data-theme="light"] {
+  color-scheme: light;
   --bg-paper: #FAF9F6;
   --bg-surface: #F3F1EC;
   --bg-elevated: #FFFFFF;
   --bg-key: #FFFFFF;
   --bg-key-active: #111111;
+  --bg-seg-active: #111111;
+  --ink-seg-active: #FAF9F6;
+  --seg-active-shadow: none;
 
   --ink-primary: #111111;
   --ink-secondary: #525252;
@@ -47,16 +51,20 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-paper: #0E0E0D;
   --bg-surface: #171715;
   --bg-elevated: #1D1D1A;
   --bg-key: #161614;
   --bg-key-active: #F2F0EA;
+  --bg-seg-active: #2A2A26;
+  --ink-seg-active: #F2F0EA;
+  --seg-active-shadow: inset 0 -2px 0 var(--vermilion);
 
   --ink-primary: #F2F0EA;
   --ink-secondary: #B5B2AA;
-  --ink-muted: #8B8880;
-  --ink-close: #A3A19B;
+  --ink-muted: #96938B;
+  --ink-close: #B5B2AA;
   --ink-close-hover: #F2F0EA;
   --ink-inverse: #0E0E0D;
 
@@ -80,6 +88,8 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hair) transparent;
 }
 
 html, body {
@@ -103,9 +113,6 @@ button, input, select, textarea {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible:not(.mobile-typing-sink),
-select:focus-visible,
-textarea:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--ink-primary);
   outline-offset: 2px;
@@ -762,7 +769,7 @@ svg.ico {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
-  color: var(--indigo);
+  color: var(--vermilion);
 }
 
 .kb-sub {
@@ -858,8 +865,9 @@ svg.ico {
 }
 
 .seg-btn.active {
-  background: var(--ink-primary);
-  color: var(--ink-inverse);
+  background: var(--bg-seg-active);
+  color: var(--ink-seg-active);
+  box-shadow: var(--seg-active-shadow);
 }
 
 .seg-btn kbd {
@@ -2514,7 +2522,9 @@ svg.ico {
 }
 
 .typing-stage.clinical-stage {
-  max-height: 250px;
+  min-height: 210px;
+  max-height: clamp(235px, 34vh, 330px);
+  padding: 18px 14px 16px 6px;
   overflow-y: auto;
   align-content: flex-start;
   border-top: 1px solid var(--line-hair);
@@ -2758,8 +2768,23 @@ svg.ico {
 .board-empty {
   padding: 56px 16px;
   text-align: center;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.board-empty-sub {
+  margin-top: 6px;
   font-size: 13px;
   color: var(--ink-muted);
+}
+
+.board-table-wrap {
+  transition: opacity 0.16s ease;
+}
+
+.board-table-wrap.is-loading {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .board-table {
@@ -2882,10 +2907,10 @@ svg.ico {
 
 .chrono-eyebrow {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--ink-muted);
+  letter-spacing: 0.1em;
+  color: var(--ink-secondary);
 }
 
 .chrono-status {
@@ -2893,9 +2918,9 @@ svg.ico {
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--ink-secondary);
+  color: var(--ink-primary);
 }
 
 .state-warning .chrono-status,
@@ -2943,10 +2968,10 @@ svg.ico {
 }
 
 .chrono-unit {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--ink-muted);
+  letter-spacing: 0.12em;
+  color: var(--ink-secondary);
   margin-left: 6px;
 }
 
@@ -2971,8 +2996,8 @@ svg.ico {
 
 .chrono-telemetry {
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--ink-secondary);
+  font-size: 12.5px;
+  color: var(--ink-primary);
 }
 
 .chrono-ruler-wrap {
@@ -3006,8 +3031,8 @@ svg.ico {
   display: flex;
   justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--ink-muted);
+  font-size: 10.5px;
+  color: var(--ink-secondary);
   letter-spacing: 0.04em;
 }
 
@@ -3779,6 +3804,250 @@ svg.ico {
 }
 
 /* ==========================================================================
+   16.5 结算弹窗 / 长期记忆弹窗紧凑排版与趋势图样式
+   ========================================================================== */
+.modal-body-compact {
+  padding: 18px 24px;
+  gap: 16px;
+}
+
+.stat-row-compact {
+  gap: 10px;
+}
+
+.stat-row-compact .stat-box {
+  padding: 10px 14px;
+}
+
+.stat-row-compact .stat-val {
+  font-size: 23px;
+  margin-top: 3px;
+}
+
+.stat-unit {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+
+.foot-aux-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-meta);
+  color: var(--ink-secondary);
+  padding: 4px 2px;
+}
+
+.foot-aux-link:hover {
+  color: var(--ink-primary);
+}
+
+.stuck-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stuck-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stuck-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.stuck-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stuck-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stuck-char-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--bg-paper);
+  border: 1px solid var(--line-hair);
+}
+
+.stuck-char-chip.wrong {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+}
+
+.stuck-char-chip.slow {
+  border-color: var(--ochre);
+  background: var(--ochre-soft);
+}
+
+.stuck-char-han {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.stuck-char-chip.wrong .stuck-char-han {
+  color: var(--vermilion);
+}
+
+.stuck-char-sec {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.stuck-empty-ok {
+  font-size: var(--text-body);
+  color: var(--pine);
+}
+
+.trend-cold-strip {
+  padding: 10px 14px;
+  border: 1px solid var(--line-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.trend-cold-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trend-cold-pill {
+  font-size: var(--text-meta);
+  color: var(--ink-primary);
+  padding: 2px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-subtle);
+}
+
+.trend-cold-empty,
+.trend-cold-note {
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.chart-14d-wrap {
+  position: relative;
+}
+
+.chart-ref-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  border-top: 1px dashed var(--line-hair);
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chart-ref-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  background: var(--bg-paper);
+  padding: 0 4px;
+  margin-top: -9px;
+}
+
+.chart-val {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-secondary);
+  line-height: 1;
+}
+
+.chart-day.today {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.mem-word-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-paper);
+}
+
+.mem-word-chip.is-due {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+}
+
+.mem-chip-han {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.mem-chip-meta {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.mem-chip-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vermilion);
+}
+
+.mem-chip-due-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  align-self: center;
+}
+
+.mem-inline-empty {
+  padding: 9px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-subtle);
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.mem-memo-row {
+  padding: 9px 12px;
+  border: 1px solid var(--line-subtle);
+  background: var(--bg-paper);
+  font-size: var(--text-meta);
+  line-height: 1.55;
+}
+
+.mem-foot-note {
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+/* ==========================================================================
    17. 桌面首屏高度适配 (1280×800 / 1440×900 零截断) & 诊断弹窗窄屏回退
    ========================================================================== */
 @media (min-width: 769px) {
@@ -4310,13 +4579,13 @@ svg.ico {
    16. V3 Mentor 诊断处方卡片 (Compact Dark/Light Magazine Card)
    ========================================================================== */
 .mentor-card {
-  margin-top: 4px;
-  padding: 14px;
-  border: 1px solid var(--line-strong);
+  margin-top: 2px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--ink-primary);
   background: var(--bg-surface);
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
 }
 
 .mentor-card-head {
@@ -4329,18 +4598,15 @@ svg.ico {
 
 .mentor-card-title {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--ink-primary);
 }
 
 .mentor-badge {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  padding: 2px 7px;
-  border: 1px solid var(--line-hair);
-  background: var(--bg-elevated);
+  font-size: 12.5px;
   color: var(--ink-secondary);
 }
 
@@ -4349,11 +4615,10 @@ svg.ico {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 7px 10px;
-  border: 1px solid var(--line-hair);
-  background: var(--bg-paper);
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line-subtle);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--ink-secondary);
 }
 
@@ -4367,9 +4632,9 @@ svg.ico {
 }
 
 .mentor-loading {
-  font-size: 12.5px;
+  font-size: var(--text-meta);
   color: var(--ink-muted);
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .mentor-section {
@@ -4379,16 +4644,15 @@ svg.ico {
 }
 
 .mentor-section-label {
-  font-size: 11px;
+  font-size: var(--text-meta);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
 }
 
 .mentor-analysis-text {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   color: var(--ink-primary);
 }
 
@@ -4398,18 +4662,31 @@ svg.ico {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: var(--text-meta);
   line-height: 1.55;
   color: var(--ink-secondary);
 }
 
+.mentor-drill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .mentor-drill-preview {
-  padding: 9px 11px;
-  border: 1px solid var(--line-hair);
+  padding: 9px 12px;
+  border-left: 2px solid var(--line-hair);
   background: var(--bg-paper);
-  font-size: 12.5px;
-  line-height: 1.65;
+  font-size: var(--text-meta);
+  line-height: 1.6;
   color: var(--ink-primary);
+}
+
+.mentor-drill-collapsed {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mentor-actions-bar {

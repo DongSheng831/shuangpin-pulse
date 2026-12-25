@@ -6,6 +6,7 @@ import {
   type LeaderboardProfile
 } from '../core/leaderboard/clinicalService';
 import type { SchemeId } from '../core/schemes/types';
+import { ModalCloseButton } from './ModalCloseButton';
 import {
   applyEmailSuffix,
   clearOtpCooldown,
@@ -660,14 +661,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       }}
     >
       <div className="auth-modal-card">
-        <button
-          type="button"
-          className="auth-close-btn"
-          onClick={onClose}
-          aria-label="关闭"
-        >
-          ×
-        </button>
+        <ModalCloseButton className="auth-close-btn" onClick={onClose} />
         {authState.user ? renderSignedInView() : renderSignedOutSteps()}
       </div>
     </div>

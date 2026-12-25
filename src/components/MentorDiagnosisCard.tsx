@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { MentorDiagnosisCardData } from '../core/ai/mentorRouter';
 import { parsePastedAiText } from '../core/ai/pasteParser';
 import {
@@ -31,6 +31,11 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
 }) => {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pastedText, setPastedText] = useState('');
+  const [drillExpanded, setDrillExpanded] = useState(false);
+
+  useEffect(() => {
+    setDrillExpanded(false);
+  }, [diagnosis?.targetedDrillText]);
 
   if (!telemetry && !loading && !diagnosis) return null;
 
@@ -86,6 +91,10 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
     );
   };
 
+  const drillHanCount = diagnosis?.targetedDrillText
+    ? (diagnosis.targetedDrillText.match(/[\u4e00-\u9fa5]/g) || []).length
+    : 0;
+
   return (
     <div className="mentor-card">
       <div className="mentor-card-head">
@@ -133,10 +142,26 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
 
           {diagnosis.targetedDrillText && (
             <div className="mentor-section">
-              <div className="mentor-section-label">
-                靶向强化短文（{(diagnosis.targetedDrillText.match(/[\u4e00-\u9fa5]/g) || []).length} 字）
+              <div className="mentor-drill-head">
+                <span className="mentor-section-label">
+                  靶向强化短文（{drillHanCount} 字）
+                </span>
+                <button
+                  type="button"
+                  className="diag-expand-btn"
+                  aria-expanded={drillExpanded}
+                  onClick={() => setDrillExpanded((v) => !v)}
+                >
+                  {drillExpanded ? '收起短文 ▴' : '展开短文 ▾'}
+                </button>
               </div>
-              <div className="mentor-drill-preview">{diagnosis.targetedDrillText}</div>
+              <div
+                className={`mentor-drill-preview ${
+                  drillExpanded ? '' : 'mentor-drill-collapsed'
+                }`}
+              >
+                {diagnosis.targetedDrillText}
+              </div>
             </div>
           )}
 
@@ -176,7 +201,7 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
               <textarea
                 className="field-input"
                 rows={3}
-                style={{ padding: '8px 10px', height: 'auto', fontSize: 12.5 }}
+                style={{ padding: '8px 10px', height: 'auto', fontSize: 13 }}
                 placeholder="可直接粘贴外部 AI（豆包/DeepSeek/Kimi）返回的整段 JSON 或纯中文短文..."
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
@@ -185,7 +210,7 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
                 <button
                   type="button"
                   className="btn-mag"
-                  style={{ height: 30, padding: '0 10px', fontSize: 12 }}
+                  style={{ height: 30, padding: '0 10px', fontSize: 12.5 }}
                   onClick={() => setPasteOpen(false)}
                 >
                   取消
@@ -193,7 +218,7 @@ export const MentorDiagnosisCard: React.FC<MentorDiagnosisCardProps> = ({
                 <button
                   type="button"
                   className="btn-mag primary"
-                  style={{ height: 30, padding: '0 12px', fontSize: 12 }}
+                  style={{ height: 30, padding: '0 12px', fontSize: 12.5 }}
                   onClick={handleLoadPasted}
                 >
                   载入打字区

@@ -9,6 +9,7 @@ import {
 import type { UserArchive } from '../core/memory/types';
 import type { ShuangpinScheme } from '../core/schemes/types';
 import { CloudBackupNudge } from './CloudBackupNudge';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface ProfileModalProps {
   open: boolean;
@@ -190,14 +191,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           <div className="modal-title">
             {model.totalDims} 维病根深度诊断报告 · {scheme.name}
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={onClose}
-            aria-label="关闭"
-          >
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body">

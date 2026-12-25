@@ -4,6 +4,7 @@ import { buildWeaknessPrompt } from '../core/ai/promptBuilder';
 import type { ByokConfig, ByokProvider } from '../core/ai/types';
 import type { UserArchive } from '../core/memory/types';
 import type { ShuangpinScheme } from '../core/schemes/types';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface AiSettingsModalProps {
   open: boolean;
@@ -72,9 +73,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       <div className="modal-panel narrow">
         <div className="modal-head">
           <div className="modal-title">靶向特训 · 高级配置与免 Key 桥接</div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body">

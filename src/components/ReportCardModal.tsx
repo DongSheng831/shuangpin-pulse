@@ -5,6 +5,7 @@ import { getTodayStr } from '../core/memory/db';
 import type { UserArchive } from '../core/memory/types';
 import type { ShuangpinScheme } from '../core/schemes/types';
 import { ReportPosterCard } from './ReportPosterCard';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface ReportCardModalProps {
   open: boolean;
@@ -107,9 +108,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                 朱墨潮刊
               </button>
             </div>
-            <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
-              ✕
-            </button>
+            <ModalCloseButton onClick={onClose} />
           </div>
         </div>
 

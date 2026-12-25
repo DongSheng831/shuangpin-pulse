@@ -437,7 +437,9 @@ export const TypingStage: React.FC<TypingStageProps> = ({
 
       <div className={`ime-hint ${imeWarning ? '' : 'subtle'}`}>
         {imeWarning ||
-          `请确保当前为英文输入法状态，直接敲击${schemeName}两键（支持多音字通融）`}
+          (cursorIdx === 0 && !isSessionFinished
+            ? `英文状态直接敲${schemeName}两键即可`
+            : '\u00A0')}
       </div>
     </main>
   );

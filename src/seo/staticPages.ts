@@ -152,7 +152,7 @@ const SHARED_OLED_CSS = `
   --vermilion: #E55342;
   --vermilion-soft: rgba(229, 83, 66, 0.14);
   --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -168,9 +168,9 @@ html, body {
 a { color: inherit; text-decoration: none; }
 .seo-shell {
   width: 100%;
-  max-width: 1040px;
+  max-width: 920px;
   margin: 0 auto;
-  padding: 0 clamp(16px, 3vw, 36px) 56px;
+  padding: 0 clamp(16px, 3vw, 32px) 56px;
 }
 .seo-header {
   display: flex;
@@ -410,6 +410,89 @@ code, .mono {
   color: var(--ink-secondary);
   word-break: break-word;
 }
+.steps-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.step-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line-hair);
+  padding: 15px 16px;
+}
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+.step-card h3 {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.step-card p {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  margin-bottom: 0;
+}
+.group-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.group-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line-hair);
+  padding: 15px 16px;
+}
+.group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 10px;
+}
+.pill-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.key-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-key);
+  color: var(--ink-secondary);
+}
+.key-pill strong {
+  color: var(--ink-primary);
+  margin-left: 3px;
+}
+.fold-box {
+  margin-top: 24px;
+  border: 1px solid var(--line-hair);
+  background: var(--bg-card);
+}
+.fold-summary {
+  padding: 13px 16px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fold-summary::-webkit-details-marker { display: none; }
+.fold-summary:hover { color: var(--ink-primary); }
+.fold-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--line-hair);
+}
 .list-clean {
   list-style: none;
   display: flex;
@@ -595,27 +678,14 @@ function renderGuideOverviewPage(): StaticSeoPage {
     .map((s) => {
       const slug = getSchemeSlug(s.id);
       const keyCount = s.usesSemicolon ? '27 键（含 ;）' : '26 键';
+      const zeroExample = s.zeroInitialMode === 'fixed_o' ? 'O+韵母（a→oa / ang→oh）' : '双写/首尾（a→aa / ang→ah）';
       return `<tr>
         <td><strong><a class="link-underline" href="/guide/${slug}/">${escapeHtml(s.name)}</a></strong></td>
         <td class="mono">${keyCount}</td>
         <td><span class="sh-tag">${escapeHtml(getRetroflexSummary(s))}</span></td>
-        <td>${escapeHtml(getZeroRuleLabel(s))}</td>
+        <td class="mono">${escapeHtml(zeroExample)}</td>
         <td class="mono">${escapeHtml(getIngKey(s))}</td>
-        <td><a class="link-underline" href="/guide/${slug}/">查看键位表 →</a></td>
-      </tr>`;
-    })
-    .join('\n');
-
-  const zeroCompareRows = ['a', 'o', 'e', 'an', 'ang', 'eng', 'er']
-    .map((py) => {
-      const zrmCode = encodeSyllable(py, schemes[0])?.code ?? '';
-      const xhCode = encodeSyllable(py, schemes[1])?.code ?? '';
-      const msCode = encodeSyllable(py, schemes[2])?.code ?? '';
-      return `<tr>
-        <td class="mono">${py}</td>
-        <td class="mono">${escapeHtml(zrmCode)}</td>
-        <td class="mono">${escapeHtml(xhCode)}</td>
-        <td class="mono">${escapeHtml(msCode)}</td>
+        <td><a class="link-underline" href="/guide/${slug}/">看图 →</a></td>
       </tr>`;
     })
     .join('\n');
@@ -626,13 +696,16 @@ function renderGuideOverviewPage(): StaticSeoPage {
       const meta = SCHEME_GUIDE_META[s.id];
       return `<article class="card">
         <div>
-          <div class="card-meta">${escapeHtml(s.englishName)} · ${s.usesSemicolon ? '27 KEYS' : '26 KEYS'}</div>
+          <div class="card-meta">${escapeHtml(s.englishName)} · ${s.usesSemicolon ? '27 键' : '26 键'}</div>
           <h3>${escapeHtml(s.name)}</h3>
-          <p style="margin-top:8px;font-size:13.5px">${escapeHtml(meta.tagline)}</p>
-          <p style="font-size:12.5px;color:var(--ink-muted)">${escapeHtml(s.summaryRule)}</p>
+          <p style="margin-top:6px;font-size:13.5px;color:var(--ink-secondary)">${escapeHtml(meta.tagline)}</p>
+          <div class="badge-row" style="margin-top:10px">
+            <span class="badge">${escapeHtml(getRetroflexSummary(s))}</span>
+            <span class="badge">${escapeHtml(getZeroRuleLabel(s))}</span>
+          </div>
         </div>
         <div class="card-actions">
-          <a class="link-underline" href="/guide/${slug}/">键位表与口诀 →</a>
+          <a class="link-underline" href="/guide/${slug}/">看键位图 →</a>
           <a class="link-muted" href="/?scheme=${s.id}">直接开练</a>
         </div>
       </article>`;
@@ -647,24 +720,31 @@ function renderGuideOverviewPage(): StaticSeoPage {
         </nav>
 
         <section class="hero">
-          <div class="hero-kicker">SHUANGPIN SCHEME REGISTRY · 5 SCHEMES</div>
+          <div class="hero-kicker">SHUANGPIN SCHEMES · 5 选 1</div>
           <h1>双拼键位表大全与主流方案对比</h1>
-          <p class="hero-lead">双拼把汉字声母与韵母各自压缩到 1 个按键，固定两键打出一个汉字。下表依据双拼诊所本地确定性编码引擎实时生成，系统对比自然码、小鹤双拼、微软双拼、搜狗双拼与智能 ABC 的键位格局与零声母规则差异。</p>
+          <p class="hero-lead">双拼固定「两键打一个字」（声母 1 键 + 韵母 1 键）。新手首选纯 26 键的<a class="link-underline" href="/guide/xiaohe/">小鹤双拼</a>或<a class="link-underline" href="/guide/ziranma/">自然码</a>；追求系统原生免安装可选<a class="link-underline" href="/guide/microsoft/">微软双拼</a>。</p>
         </section>
 
         <section class="section">
-          <h2>五大主流双拼方案核心参数对比</h2>
-          <p>五套方案的单字母声母（b/p/m/f 等 20 个声母）均保持标准拼音字母原位，核心差异集中在翘舌声母（zh/ch/sh）、是否占用分号键（;），以及零声母音节的引导方式。</p>
+          <h2>先选一个方案（点进去直接看键位图）</h2>
+          <div class="cards-grid">
+            ${schemeCards}
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>5 套方案核心差异，一张表看清</h2>
+          <p>所有方案的 20 个单字母声母（b/p/m/f 等）都保持全拼原位，唯一区别只有翘舌声母、分号键与零声母写法：</p>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>方案名称</th>
-                  <th>键位数量</th>
+                  <th>方案</th>
+                  <th>键数</th>
                   <th>翘舌声母</th>
-                  <th>零声母规则</th>
-                  <th>ing 键位</th>
-                  <th>详情入口</th>
+                  <th>零声母（无声母字）</th>
+                  <th>ing 键</th>
+                  <th>键位图</th>
                 </tr>
               </thead>
               <tbody>
@@ -674,47 +754,10 @@ function renderGuideOverviewPage(): StaticSeoPage {
           </div>
         </section>
 
-        <section class="section">
-          <h2>零声母规则两大流派差异</h2>
-          <p>遇到「啊、安、昂、儿」等没有声母的音节时，主流双拼分为两大派系：自然码与小鹤采用「双写或首尾键」，单字母双写、双字母保留、三字母取首字母配韵母键；微软、搜狗与智能 ABC 则统一采用「固定 O 引导」，首键固定按 O，次键按韵母所在键位。</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>全拼示例</th>
-                  <th>自然码（双写/首尾）</th>
-                  <th>小鹤双拼（双写/首尾）</th>
-                  <th>微软 / 搜狗 / ABC（O+韵母）</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${zeroCompareRows}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>各双拼方案键位表与快速入口</h2>
-          <p>点击下方任意方案即可查阅完整 26/27 键键盘分布图、全韵母对照表、分排口诀，并可直接一键跳回首页默认选中该方案开打。</p>
-          <div class="cards-grid">
-            ${schemeCards}
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>新手如何挑选第一套双拼方案？</h2>
-          <ul class="list-clean">
-            <li><strong>追求现代指法平衡与 26 键通用</strong>：推荐 <a class="link-underline" href="/guide/xiaohe/">小鹤双拼</a> 或 <a class="link-underline" href="/guide/ziranma/">自然码</a>，手机全键盘与电脑均无需分号键。</li>
-            <li><strong>偏好系统原生免安装</strong>：推荐 <a class="link-underline" href="/guide/microsoft/">微软双拼</a>，Windows 与 macOS 自带支持，规则直观。</li>
-            <li><strong>已有传统方案肌肉记忆</strong>：可直接选择 <a class="link-underline" href="/guide/sogou/">搜狗双拼</a> 或 <a class="link-underline" href="/guide/abc/">智能 ABC</a>，搭配本站的 <a class="link-underline" href="/tips/">双拼提速与 7 维盲区纠错指南</a> 快速巩固。</li>
-          </ul>
-        </section>
-
         <div class="cta-box">
           <div>
-            <div class="cta-title">选好方案，3 秒内直接开打</div>
-            <div class="cta-desc">无需注册登录，本地零幻觉引擎实时判对并诊断 7 维语音与指法盲区。</div>
+            <div class="cta-title">选好方案，3 秒直接开打</div>
+            <div class="cta-desc">不用死记硬背，首页可随时开启单字提示与键盘热力对照。</div>
           </div>
           <a class="cta-btn" href="/">返回首页开始练习 →</a>
         </div>`;
@@ -830,6 +873,52 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
     )
     .join('');
 
+  const shuangCode = encodeSyllable('shuang', scheme)?.code ?? '';
+  const zeroExamples = ['a', 'an', 'ang']
+    .map((py) => `${py}→${encodeSyllable(py, scheme)?.code ?? ''}`)
+    .join(' · ');
+
+  const renderFinalGroup = (finals: Array<{ key: string; label?: string }>) =>
+    finals
+      .map(({ key, label }) => {
+        const mapped = (scheme.finals[key] || '—').toUpperCase();
+        return `<span class="key-pill">${escapeHtml(label || key)}<strong>${escapeHtml(mapped)}</strong></span>`;
+      })
+      .join('');
+
+  const nasalPills = renderFinalGroup([
+    { key: 'an' },
+    { key: 'ang' },
+    { key: 'en' },
+    { key: 'eng' },
+    { key: 'in' },
+    { key: 'ing' },
+    { key: 'un' },
+    { key: 'ong' }
+  ]);
+  const commonPills = renderFinalGroup([
+    { key: 'ai' },
+    { key: 'ei' },
+    { key: 'ao' },
+    { key: 'ou' },
+    { key: 'ui' },
+    { key: 'iu' },
+    { key: 'ie' },
+    { key: 'ue', label: 'üe' },
+    { key: 'er' }
+  ]);
+  const medialPills = renderFinalGroup([
+    { key: 'ia' },
+    { key: 'ua' },
+    { key: 'iao' },
+    { key: 'ian' },
+    { key: 'uan' },
+    { key: 'uai' },
+    { key: 'iang' },
+    { key: 'uang' },
+    { key: 'iong' }
+  ]);
+
   const bodyHtml = `
         <nav class="breadcrumb" aria-label="面包屑导航">
           <a href="/">首页</a>
@@ -840,71 +929,65 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
         </nav>
 
         <section class="hero">
-          <div class="hero-kicker">${escapeHtml(scheme.englishName)} SCHEME GUIDE · ${scheme.usesSemicolon ? '27 KEYS' : '26 KEYS'}</div>
+          <div class="hero-kicker">${escapeHtml(scheme.englishName)} · ${scheme.usesSemicolon ? '27 键' : '26 键'}</div>
           <h1>${escapeHtml(scheme.name)}键位表与记忆口诀</h1>
-          <p class="hero-lead">${escapeHtml(meta.tagline)} ${escapeHtml(scheme.summaryRule)}。</p>
+          <p class="hero-lead">${escapeHtml(meta.tagline)}</p>
           <div class="badge-row">
             ${scheme.previewBadges.map((b) => `<span class="badge">${escapeHtml(b)}</span>`).join('')}
+          </div>
+          <div class="cta-sub-links" style="margin-top:18px">
+            <a class="cta-btn" href="/?scheme=${scheme.id}">用「${escapeHtml(scheme.name)}」直接开练 →</a>
           </div>
         </section>
 
         <section class="section">
-          <h2>键盘布局总览（${scheme.usesSemicolon ? '27 键' : '26 键'}）</h2>
-          <p>每个键帽左上角为实体按键，右上角朱红色标注翘舌声母（zh/ch/sh），下方为该键映射的全部韵母。除翘舌声母与 y/w/零声母外，其余 20 个单字母声母均与全拼首字母一致。</p>
+          <h2>30 秒看懂规则（只记 3 件事）</h2>
+          <div class="steps-3">
+            <div class="step-card">
+              <div class="step-num">01 / 两键一字</div>
+              <h3>声母 1 键 + 韵母 1 键</h3>
+              <p>每个汉字固定只敲两下。例如「双」(shuang) = <code>${escapeHtml((scheme.initials.sh || '').toUpperCase())}</code>(sh) + <code>${escapeHtml((scheme.finals.uang || '').toUpperCase())}</code>(uang) → <strong>${escapeHtml(shuangCode)}</strong>。</p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">02 / 声母几乎不用背</div>
+              <h3>翘舌只记这 3 个键</h3>
+              <p><span class="sh-tag">${escapeHtml(getRetroflexSummary(scheme))}</span>。其余 20 个单字母声母（b/p/m/f 等）与全拼完全一致。</p>
+            </div>
+            <div class="step-card">
+              <div class="step-num">03 / 没声母的字</div>
+              <h3>${escapeHtml(getZeroRuleLabel(scheme))}</h3>
+              <p>${escapeHtml(meta.zeroRuleSummary)} 示例：<code>${escapeHtml(zeroExamples)}</code>。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>${escapeHtml(scheme.name)}完整键位图</h2>
+          <p>左上角为键盘按键，右上角朱红色为翘舌声母，底部为对应韵母。</p>
           <div class="kb-wrap" aria-label="${escapeHtml(scheme.name)}键盘分布图">
             ${keyboardHtml}
           </div>
         </section>
 
         <section class="section">
-          <h2>声母与韵母完整键位对照表</h2>
-          <p>下表列出 ${escapeHtml(scheme.name)} 全部 ${allKeys.length} 个按键所承载的声母与韵母映射，所有编码均与双拼诊所实时判定引擎完全同步。</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>按键</th>
-                  <th>单字母声母</th>
-                  <th>翘舌声母</th>
-                  <th>承载韵母</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${keyMappingRows}
-              </tbody>
-            </table>
+          <h2>高频韵母分组速查</h2>
+          <p>单韵母 <code>a / o / e / i / u</code> 都在原字母键上，日常只需要熟悉下面 3 组复韵母：</p>
+          <div class="group-grid">
+            <div class="group-card">
+              <div class="group-title">前后鼻音</div>
+              <div class="pill-wrap">${nasalPills}</div>
+            </div>
+            <div class="group-card">
+              <div class="group-title">常见复韵母</div>
+              <div class="pill-wrap">${commonPills}</div>
+            </div>
+            <div class="group-card">
+              <div class="group-title">三拼介音</div>
+              <div class="pill-wrap">${medialPills}</div>
+            </div>
           </div>
-        </section>
-
-        <section class="section">
-          <h2>零声母编码规则与 12 音节完整示例</h2>
-          <p>${escapeHtml(meta.zeroRuleSummary)}</p>
-          <div class="table-wrap">
+          <div class="table-wrap" style="margin-top:14px">
             <table>
-              <thead>
-                <tr>
-                  <th>零声母拼音</th>
-                  <th>${escapeHtml(scheme.name)}编码</th>
-                  <th>构码说明</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${zeroInitialRows}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>记忆口诀与上手要点</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>键排</th>
-                  <th>分排对照口诀</th>
-                </tr>
-              </thead>
               <tbody>
                 ${mnemonicRows}
               </tbody>
@@ -913,19 +996,49 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
           <ul class="list-clean">
             ${meta.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
           </ul>
-        </section>
 
-        <div class="cta-box">
-          <div>
-            <div class="cta-title">立即使用「${escapeHtml(scheme.name)}」开练</div>
-            <div class="cta-desc">点击右侧按钮跳转首页，自动选中${escapeHtml(scheme.name)}并开启 7 维盲区诊断与错字纠音。</div>
-          </div>
-          <a class="cta-btn" href="/?scheme=${scheme.id}">使用「${escapeHtml(scheme.name)}」开始在线练习 →</a>
-        </div>
+          <details class="fold-box">
+            <summary class="fold-summary">
+              <span>展开完整逐键明细与 12 零声母全表（查冷门字时再看）</span>
+              <span class="mono">+</span>
+            </summary>
+            <div class="fold-body">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>按键</th>
+                      <th>单字母声母</th>
+                      <th>翘舌声母</th>
+                      <th>承载韵母</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${keyMappingRows}
+                  </tbody>
+                </table>
+              </div>
+              <div class="table-wrap" style="margin-top:14px">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>零声母拼音</th>
+                      <th>${escapeHtml(scheme.name)}编码</th>
+                      <th>构码说明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${zeroInitialRows}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        </section>
 
         <div class="cta-sub-links">
           <a class="link-underline" href="/guide/">← 返回双拼键位表大全</a>
-          <a class="link-underline" href="/tips/">查看前后鼻音/平翘舌提速指南</a>
+          <a class="link-underline" href="/tips/">查看提速与纠错指南</a>
           ${otherSchemeLinks}
         </div>`;
 

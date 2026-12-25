@@ -33,7 +33,6 @@ import {
 } from './core/audio/keySound';
 import { setEdgeTtsDegradeListener, teacherAudio } from './core/audio/speechEngine';
 import {
-  formatFocusForScheme,
   getArticleTopicLabel,
   type ArticleItem,
   type CampCategory
@@ -267,7 +266,11 @@ export default function App() {
   );
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalogAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [desktopKeyboardVisible, setDesktopKeyboardVisible] = useState(true);
   const [mobileKeyboardVisible, setMobileKeyboardVisible] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
   const [softKeyboardOpen, setSoftKeyboardOpen] = useState(false);
   const [viewportResizeNonce, setViewportResizeNonce] = useState(0);
   const imeWarningTimerRef = useRef<number | null>(null);
@@ -1854,6 +1857,7 @@ export default function App() {
       document.documentElement.style.setProperty('--app-vh', `${Math.round(vh)}px`);
       document.documentElement.style.setProperty('--kb-inset', `${Math.round(kbInset)}px`);
       setSoftKeyboardOpen(kbInset > 120);
+      setIsMobileViewport(window.innerWidth <= 768);
       setViewportResizeNonce((n) => n + 1);
     };
 
@@ -2257,11 +2261,9 @@ export default function App() {
               <span className="article-title">{currentArticle.title}</span>
             </>
           )}
-          <span className="article-focus">
-            {practiceMode === 'clinical' || customArticle
-              ? currentArticle.focus
-              : formatFocusForScheme(currentCategory, currentArticle.focus, scheme)}
-          </span>
+          {(practiceMode === 'clinical' || Boolean(customArticle)) && (
+            <span className="article-focus">{currentArticle.focus}</span>
+          )}
           {coachBanner && (
             <>
               <span className="engine-stamp">
@@ -2395,7 +2397,7 @@ export default function App() {
       <div
         className={`keyboard-collapse-wrap ${
           mobileKeyboardVisible ? 'mobile-expanded' : ''
-        }`}
+        } ${!desktopKeyboardVisible ? 'desktop-hidden' : ''}`}
       >
         <LeadKeyboard
           scheme={scheme}
@@ -2409,7 +2411,9 @@ export default function App() {
       <SegmentedDock
         hintMode={prefs.hintMode}
         soundMode={prefs.soundMode}
-        showMobileKeyboard={mobileKeyboardVisible}
+        keyboardVisible={
+          isMobileViewport ? mobileKeyboardVisible : desktopKeyboardVisible
+        }
         onCycleHint={cycleHintMode}
         onReplayVoice={replayVoice}
         onCycleSound={cycleSoundMode}
@@ -2423,13 +2427,17 @@ export default function App() {
           }
         }}
         onRestart={() => resetTypingState()}
-        onToggleMobileKeyboard={() => setMobileKeyboardVisible((v) => !v)}
+        onToggleKeyboard={() => {
+          if (isMobileViewport) {
+            setMobileKeyboardVisible((v) => !v);
+          } else {
+            setDesktopKeyboardVisible((v) => !v);
+          }
+        }}
       />
 
       <footer className="editorial-colophon">
         <div className="colophon-bar">
-          <span>双拼诊所 · Shuangpin Pulse</span>
-          <span aria-hidden="true">·</span>
           <a href="/guide/" className="colophon-nav-link">
             双拼键位表
           </a>
@@ -2443,7 +2451,7 @@ export default function App() {
             className="colophon-donate-link"
             onClick={() => setDonateOpen(true)}
           >
-            赞赏支持
+            赞赏
           </button>
           <span aria-hidden="true">·</span>
           <button
@@ -2451,15 +2459,8 @@ export default function App() {
             className="colophon-donate-link"
             onClick={() => setContactOpen(true)}
           >
-            联系反馈（QQ {CONTACT_INFO.qq}）
+            联系反馈
           </button>
-          <span aria-hidden="true">·</span>
-          <a
-            href={`mailto:${CONTACT_INFO.email}`}
-            className="colophon-nav-link"
-          >
-            {CONTACT_INFO.email}
-          </a>
           <span aria-hidden="true">·</span>
           <a
             href={CONTACT_INFO.githubIssuesUrl}
@@ -2468,6 +2469,19 @@ export default function App() {
             className="colophon-nav-link"
           >
             GitHub Issues
+          </a>
+        </div>
+        <div className="colophon-contact-line">
+          <button
+            type="button"
+            className="colophon-donate-link"
+            onClick={() => setContactOpen(true)}
+          >
+            QQ {CONTACT_INFO.qq}
+          </button>
+          <span aria-hidden="true">·</span>
+          <a href={`mailto:${CONTACT_INFO.email}`} className="colophon-nav-link">
+            {CONTACT_INFO.email}
           </a>
         </div>
         <details className="colophon-guide">

@@ -27,6 +27,10 @@ export const LeadKeyboard: React.FC<LeadKeyboardProps> = ({
   const rows = getKeyboardRows(scheme.usesSemicolon);
   const guideSet = new Set(guideKeys);
 
+  const hasHeatData = Object.keys(keyStats).some(
+    (k) => (keyStats[k]?.count || 0) >= 2
+  );
+
   return (
     <section className="keyboard-section">
       <div className="keyboard-grid">
@@ -81,20 +85,24 @@ export const LeadKeyboard: React.FC<LeadKeyboardProps> = ({
       </div>
 
       <div className="kb-legend">
-        <div className="legend-dots">
-          <span className="legend-dot">
-            <i style={{ background: 'var(--pine)' }} />
-            熟练 (≥92%)
-          </span>
-          <span className="legend-dot">
-            <i style={{ background: 'var(--ochre)' }} />
-            犹豫/慢键
-          </span>
-          <span className="legend-dot">
-            <i style={{ background: 'var(--vermilion)' }} />
-            高频错键
-          </span>
-        </div>
+        {hasHeatData ? (
+          <div className="legend-dots">
+            <span className="legend-dot">
+              <i style={{ background: 'var(--pine)' }} />
+              熟练
+            </span>
+            <span className="legend-dot">
+              <i style={{ background: 'var(--ochre)' }} />
+              偏慢
+            </span>
+            <span className="legend-dot">
+              <i style={{ background: 'var(--vermilion)' }} />
+              易错
+            </span>
+          </div>
+        ) : (
+          <span />
+        )}
         <div>{scheme.summaryRule}</div>
       </div>
     </section>

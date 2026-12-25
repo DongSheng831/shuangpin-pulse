@@ -29,7 +29,7 @@ const SCHEME_GUIDE_META: Record<SchemeId, SchemeGuideMeta> = {
   zrm: {
     pageTitle: '自然码双拼键位表与记忆口诀 - 双拼诊所',
     description:
-      '自然码双拼完整声母韵母键位对照表、26 键布局图、零声母双写/首尾键规则与分排记忆口诀。支持在线切换自然码直接练习与 7 维盲区诊断。',
+      '自然码双拼完整声母韵母键位对照表、26 键布局图、零声母双写/首尾键规则与分排记忆口诀。支持在线切换自然码直接练习与 9 维盲区诊断。',
     keywords: '自然码双拼,自然码键位表,自然码双拼口诀,自然码零声母,双拼练习',
     tagline: '国内最早且最经典的 26 键双拼方案，许多后续方案均以其声母与基础键位为蓝本。',
     zeroRuleSummary: '零声母采用「双写或首尾键」：单字母韵母双写（如 a→aa），双字母保持原样（如 an→an），三字母取首字母加韵母键（如 ang→ah）。',
@@ -1081,7 +1081,7 @@ function renderSchemeDetailPage(scheme: ShuangpinScheme): StaticSeoPage {
 function renderTipsPage(): StaticSeoPage {
   const title = '双拼提速指南：前后鼻音/平翘舌纠错与 60 秒打字测速玩法 - 双拼诊所';
   const description =
-    '双拼提速与纠错实战指南：详解双拼前后鼻音练习、平翘舌易错字诊断、7 维盲区精准归因，以及 60 秒在线打字测速与周度稳健榜玩法。';
+    '双拼提速与纠错实战指南：详解双拼前后鼻音练习、平翘舌易错字诊断、9 维盲区精准归因，以及 60 秒在线打字测速与周度稳健榜玩法。';
   const keywords =
     '双拼前后鼻音练习,平翘舌易错,双拼提速,60秒打字测速,双拼盲区诊断,周度稳健榜';
 
@@ -1095,11 +1095,11 @@ function renderTipsPage(): StaticSeoPage {
         <section class="hero">
           <div class="hero-kicker">SHUANGPIN TRAINING & DIAGNOSTICS GUIDE</div>
           <h1>双拼提速指南：前后鼻音纠错与 60 秒打字测速玩法</h1>
-          <p class="hero-lead">学会双拼键位只是第一步，真正拉开打字速度差距的是「零犹豫的条件反射」。本指南拆解双拼诊所的 7 维盲区诊断逻辑、前后鼻音与平翘舌易错攻坚方法，以及 60 秒临床压测与周度稳健榜玩法。</p>
+          <p class="hero-lead">学会双拼键位只是第一步，真正拉开打字速度差距的是「零犹豫的条件反射」。本指南拆解双拼诊所的 9 维盲区诊断逻辑、前后鼻音与平翘舌易错攻坚方法，以及 60 秒临床压测与周度稳健榜玩法。</p>
         </section>
 
         <section class="section">
-          <h2>7 维盲区诊断：精准区分发音瓶颈与指法惯性</h2>
+          <h2>9 维盲区诊断：精准区分发音瓶颈与指法惯性</h2>
           <p>很多学习者打错字时只知道“卡住了”，却分不清究竟是普通话读音记混，还是手指物理误触。双拼诊所完全在浏览器本地实时计算错因，不依赖外部 AI 即可完成诊断：</p>
           <div class="table-wrap">
             <table>
@@ -1146,7 +1146,7 @@ function renderTipsPage(): StaticSeoPage {
           <ul class="list-clean">
             <li><strong>先用专项训练营摸底</strong>：在首页顶栏选择「前后鼻音」「平翘舌」「n/l &amp; f/h」或「综合摸底」，每篇短文均经过韵母/声母高密度配比，快速暴露真实盲区。</li>
             <li><strong>开启即时纠音形成音形绑定</strong>：遇到生僻字或多音字（系统对多音字采用宽容判定，任意合法读音皆可过），错字上方会保留带声调拼音与双拼码对照，配合两遍标准普通话读音，边打边纠。</li>
-            <li><strong>用错词本与 AI 靶向特训闭环</strong>：把日常常错的词组收录进「错词」，再点击「靶向特训」，系统会根据你的 7 维病历自动生成专属巩固短文。</li>
+            <li><strong>用错词本与 AI 靶向特训闭环</strong>：把日常常错的词组收录进「错词」，再点击「靶向特训」，系统会根据你的 9 维病历自动生成专属巩固短文。</li>
           </ul>
         </section>
 

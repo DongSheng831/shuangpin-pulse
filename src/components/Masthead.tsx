@@ -200,7 +200,7 @@ export const Masthead: React.FC<MastheadProps> = ({
             setOpenMenu(null);
             onRunTargetedTraining();
           }}
-          title="根据你的 7 维弱点画像与错字记忆自动生成专属靶向短文"
+          title="根据你的 9 维弱点画像与错字记忆自动生成专属靶向短文"
         >
           <span>{aiLoading ? '生成中...' : '靶向特训'}</span>
           <span className="nav-hint-dot" aria-hidden="true" />

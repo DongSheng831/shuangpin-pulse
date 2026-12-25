@@ -25,7 +25,7 @@ export function parseAndSanitizeAiJson(rawText: string): ParsedAiPayload {
 
   return {
     title: String(parsed.title || '专属靶向短文').trim(),
-    focus: String(parsed.focus || '基于个人 7 维弱点定制').trim(),
+    focus: String(parsed.focus || '基于个人 9 维弱点定制').trim(),
     comment: String(parsed.comment || '').trim(),
     tips: Array.isArray(parsed.tips)
       ? parsed.tips.map((t) => String(t).trim()).filter(Boolean).slice(0, 3)

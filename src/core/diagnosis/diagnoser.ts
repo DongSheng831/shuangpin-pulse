@@ -25,6 +25,7 @@ export const MOTOR_DIMS: MotorDimKey[] = [
   'cross_scheme'
 ];
 export const ALL_DIAG_DIMS: DiagDimensionKey[] = [...PHONETIC_DIMS, ...MOTOR_DIMS];
+export const TOTAL_DIAG_DIMS = ALL_DIAG_DIMS.length;
 
 export const DIAG_CATEGORY_GROUPS: Array<{
   key: DiagCategoryKey;
@@ -42,7 +43,9 @@ export interface DiagDimensionMeta {
   name: string;
   group: 'phonetic' | 'motor';
   category: DiagCategoryKey;
+  categoryShort: string;
   camp: CampCategory;
+  actionLabel: string;
   desc: string;
 }
 
@@ -72,7 +75,9 @@ export function getDimensionMeta(
       name: '前后鼻音混淆',
       group: 'phonetic',
       category: 'phonetic',
+      categoryShort: '语音',
       camp: 'nasal',
+      actionLabel: '练前后鼻音',
       desc: 'in/ing · en/eng · an/ang 分不清'
     },
     retroflex: {
@@ -80,7 +85,9 @@ export function getDimensionMeta(
       name: '平翘舌混淆',
       group: 'phonetic',
       category: 'phonetic',
+      categoryShort: '语音',
       camp: 'retroflex',
+      actionLabel: '练平翘舌',
       desc: `z/zh(${zh}) · c/ch(${ch}) · s/sh(${sh}) 混淆`
     },
     nlfh: {
@@ -88,7 +95,9 @@ export function getDimensionMeta(
       name: 'n/l & f/h 混淆',
       group: 'phonetic',
       category: 'phonetic',
+      categoryShort: '语音',
       camp: 'nlfh',
+      actionLabel: '练 n/l·f/h',
       desc: '鼻边音 n/l 或唇齿音 f/h 混淆'
     },
     scheme_map: {
@@ -96,7 +105,9 @@ export function getDimensionMeta(
       name: `${scheme.name}韵母盲区`,
       group: 'motor',
       category: 'mapping',
+      categoryShort: '映射',
       camp: 'scheme_keys',
+      actionLabel: '练方案盲区',
       desc: '声母正确，但当前方案韵母键位未熟'
     },
     zero_initial: {
@@ -104,7 +115,9 @@ export function getDimensionMeta(
       name: '零声母规则遗忘',
       group: 'motor',
       category: 'mapping',
+      categoryShort: '映射',
       camp: 'scheme_keys',
+      actionLabel: '练方案盲区',
       desc: zeroRule
     },
     fullpy: {
@@ -112,7 +125,9 @@ export function getDimensionMeta(
       name: '全拼习惯干扰',
       group: 'motor',
       category: 'habit',
+      categoryShort: '习惯',
       camp: 'scheme_keys',
+      actionLabel: '练方案盲区',
       desc: `下意识按了全拼首字母（未切至 ${zh}/${ch}/${sh}）`
     },
     cross_scheme: {
@@ -120,7 +135,9 @@ export function getDimensionMeta(
       name: '跨方案键位干扰',
       group: 'motor',
       category: 'habit',
+      categoryShort: '习惯',
       camp: 'scheme_keys',
+      actionLabel: '练方案盲区',
       desc: '敲成了其他双拼方案的编码'
     },
     adjacent: {
@@ -128,7 +145,9 @@ export function getDimensionMeta(
       name: '相邻键物理误触',
       group: 'motor',
       category: 'physical',
+      categoryShort: '指法',
       camp: 'mixed',
+      actionLabel: '练综合节奏',
       desc: '脑子想对了，但手指偏到 QWERTY 相邻键'
     },
     transpose: {
@@ -136,7 +155,9 @@ export function getDimensionMeta(
       name: '抢键倒序 / 顺拐',
       group: 'motor',
       category: 'physical',
+      categoryShort: '指法',
       camp: 'mixed',
+      actionLabel: '练综合节奏',
       desc: '两键顺序按反（声母与韵母键颠倒）'
     }
   };

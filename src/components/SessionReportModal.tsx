@@ -67,7 +67,7 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
       <div className="modal-panel narrow">
         <div className="modal-head">
           <div className="modal-title">本轮校对完成</div>
-          <button type="button" className="modal-close" onClick={onClose}>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
             ✕
           </button>
         </div>

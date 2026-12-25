@@ -56,7 +56,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       }
       document.body.removeChild(ta);
     }
-    onToast('已复制 7 维弱点诊断 Prompt，可直接粘贴给豆包 / DeepSeek / Kimi');
+    onToast('已复制 9 维弱点诊断 Prompt，可直接粘贴给豆包 / DeepSeek / Kimi');
   };
 
   return (
@@ -72,7 +72,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       <div className="modal-panel narrow">
         <div className="modal-head">
           <div className="modal-title">靶向特训 · 高级配置与免 Key 桥接</div>
-          <button type="button" className="modal-close" onClick={onClose}>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
             ✕
           </button>
         </div>
@@ -80,7 +80,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
         <div className="modal-body">
           {unavailableNotice && (
             <div className="sync-preview-notice" style={{ borderColor: 'var(--vermilion)', color: 'var(--ink-primary)' }}>
-              <strong>{unavailableNotice}</strong> — 你可以在下方：① 填入自己的 API Key 无限畅练；或 ② 复制「7 维弱点 Prompt」去豆包 / DeepSeek / Kimi 生成短文后粘回开练。
+                  <strong>{unavailableNotice}</strong> — 你可以在下方：① 填入自己的 API Key 无限畅练；或 ② 复制「9 维弱点 Prompt」去豆包 / DeepSeek / Kimi 生成短文后粘回开练。
             </div>
           )}
 
@@ -194,11 +194,11 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           {activeTab === 'bridge' && (
             <>
               <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
-                无需任何 API Key：一键复制你的 7 维病根诊断 Prompt 发给任意网页 AI，将它生成的中文短文粘贴在下方即可开练（编码由本地引擎 100% 确定性计算）。
+                无需任何 API Key：一键复制你的 9 维病根诊断 Prompt 发给任意网页 AI，将它生成的中文短文粘贴在下方即可开练（编码由本地引擎 100% 确定性计算）。
               </div>
               <div>
                 <button type="button" className="btn-mag" onClick={handleCopyPrompt}>
-                  复制我的 7 维弱点诊断 Prompt
+                  复制我的 9 维弱点诊断 Prompt
                 </button>
               </div>
               <textarea

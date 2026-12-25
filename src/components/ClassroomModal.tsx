@@ -83,7 +83,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
             >
               {slowMode ? '语速：慢速 0.72x' : '语速：标准 0.9x'}
             </button>
-            <button type="button" className="modal-close" onClick={onClose}>
+            <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
               ✕
             </button>
           </div>

@@ -42,21 +42,27 @@ export const MistakeModal: React.FC<MistakeModalProps> = ({
       <div className="modal-panel narrow">
         <div className="modal-head">
           <div className="modal-title">现实错词投喂箱</div>
-          <button type="button" className="modal-close" onClick={onClose}>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="关闭"
+          >
             ✕
           </button>
         </div>
 
         <div className="modal-body">
-          <div style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>
+          <p className="modal-lead-text">
             平时微信聊天、写文档时经常打错哪个词？随手丢进来，点击「✨ 靶向特训」时会自动编进短文帮你反复攻克。
-          </div>
+          </p>
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="mistake-input-row">
             <input
               type="text"
               className="field-input"
-              placeholder="输入易错词，如：清静、认真、情况、仿佛（逗号或空格分隔）"
+              placeholder="输入易错词，如：清静、认真、情况（逗号或空格分隔）"
+              aria-label="输入易错词"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -77,15 +83,17 @@ export const MistakeModal: React.FC<MistakeModalProps> = ({
           </div>
 
           <div>
-            <div className="field-label">当前错词池</div>
+            <div className="field-label tabular-nums">
+              当前错词池（{customMistakes.length}）
+            </div>
             <div className="chip-wrap">
               {customMistakes.length > 0 ? (
                 customMistakes.map((w, idx) => (
                   <span key={`${w}-${idx}`} className="word-chip">
-                    {w}
+                    <span className="word-chip-text">{w}</span>
                     <button
                       type="button"
-                      style={{ color: 'var(--ink-muted)', fontSize: 12 }}
+                      className="chip-remove-btn"
                       onClick={() => onRemoveMistake(idx)}
                       aria-label={`移除 ${w}`}
                     >
@@ -94,9 +102,7 @@ export const MistakeModal: React.FC<MistakeModalProps> = ({
                   </span>
                 ))
               ) : (
-                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                  暂无自定义错词
-                </span>
+                <span className="modal-empty-note">暂无自定义错词</span>
               )}
             </div>
           </div>

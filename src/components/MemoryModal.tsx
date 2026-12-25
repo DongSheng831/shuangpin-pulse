@@ -83,7 +83,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
       <div className="modal-panel">
         <div className="modal-head">
           <div className="modal-title">长期记忆与成长档案</div>
-          <button type="button" className="modal-close" onClick={onClose}>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
             ✕
           </button>
         </div>

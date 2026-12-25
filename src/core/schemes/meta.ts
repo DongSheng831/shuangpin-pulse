@@ -6,6 +6,7 @@ export interface SchemeMeta {
   shortName: string;
   englishName: string;
   usesSemicolon: boolean;
+  tagline: string;
   previewBadges: string[];
 }
 
@@ -16,6 +17,7 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
     shortName: '自然码',
     englishName: 'ZRM',
     usesSemicolon: false,
+    tagline: '经典 26 键方案，翘舌 V/I/U，零声母双写直觉顺手',
     previewBadges: ['zh→V ch→I sh→U', '零声母：双写/首尾', '26键']
   },
   xiaohe: {
@@ -24,6 +26,7 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
     shortName: '小鹤',
     englishName: 'XIAOHE',
     usesSemicolon: false,
+    tagline: '高人气 26 键方案，高频韵母居中，左右手击键均衡',
     previewBadges: ['zh→V ch→I sh→U', '零声母：双写/首尾', '26键']
   },
   ms: {
@@ -32,6 +35,7 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
     shortName: '微软',
     englishName: 'MSPY',
     usesSemicolon: true,
+    tagline: 'Windows / macOS 原生内置，27 键布局免装第三方输入法',
     previewBadges: ['zh→V ch→I sh→U', '零声母：O+韵母', '27键(含;)']
   },
   sogou: {
@@ -40,6 +44,7 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
     shortName: '搜狗',
     englishName: 'SOGOU',
     usesSemicolon: true,
+    tagline: '主流桌面词库生态广泛，27 键布局、零声母统一 O 引导',
     previewBadges: ['zh→V ch→I sh→U', '零声母：O+韵母', '27键(含;)']
   },
   abc: {
@@ -48,6 +53,7 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
     shortName: '智能ABC',
     englishName: 'ABC',
     usesSemicolon: false,
+    tagline: '传统 26 键老牌方案，翘舌声母采用独特 A/E/V 映射',
     previewBadges: ['zh→A ch→E sh→V', '零声母：O+韵母', '26键']
   }
 };

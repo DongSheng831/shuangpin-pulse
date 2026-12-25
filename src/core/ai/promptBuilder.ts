@@ -31,7 +31,7 @@ export function buildWeaknessPrompt(
 
   const custom = (archive.customMistakes || []).slice(0, 8).join('、');
 
-  return `我是一名「${scheme.name}」双拼练习者。我的最新 7 维病根诊断数据如下：
+  return `我是一名「${scheme.name}」双拼练习者。我的最新 9 维病根诊断数据如下：
 - 病根统计：${diagSummary || '暂无明显错题，请综合考察前后鼻音、平翘舌和常用复合韵母'}
 - 顽固及待复习错字：${dueChars || '无'}
 - 平时易错词：${custom || '无'}

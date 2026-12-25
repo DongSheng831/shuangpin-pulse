@@ -276,6 +276,7 @@ export default function App() {
   const imeWarningTimerRef = useRef<number | null>(null);
   const [customArticle, setCustomArticle] = useState<ArticleItem | null>(null);
   const [coachBanner, setCoachBanner] = useState<TrainingResult | null>(null);
+  const [coachNoteExpanded, setCoachNoteExpanded] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
   const [mentorTelemetry, setMentorTelemetry] = useState<DiagnosisTelemetryPayload | null>(null);
   const [mentorDiagnosis, setMentorDiagnosis] = useState<MentorDiagnosisCardData | null>(null);
@@ -933,6 +934,7 @@ export default function App() {
       setPracticeMode('practice');
       setCustomArticle(nextArticle);
       setCoachBanner(result);
+      setCoachNoteExpanded(true);
 
       if (result.comment) {
         const today = getTodayStr();
@@ -1850,6 +1852,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    document.body.style.overflow = anyModalOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [anyModalOpen]);
+
+  useEffect(() => {
     const vv = window.visualViewport;
     const syncViewport = () => {
       const vh = vv ? vv.height : window.innerHeight;
@@ -2261,26 +2270,8 @@ export default function App() {
               <span className="article-title">{currentArticle.title}</span>
             </>
           )}
-          {(practiceMode === 'clinical' || Boolean(customArticle)) && (
+          {(practiceMode === 'clinical' || (Boolean(customArticle) && !coachBanner)) && (
             <span className="article-focus">{currentArticle.focus}</span>
-          )}
-          {coachBanner && (
-            <>
-              <span className="engine-stamp">
-                {coachBanner.engineLabel}
-              </span>
-              <button
-                type="button"
-                className="engine-switch-link"
-                onClick={() => {
-                  setAiUnavailableNotice(null);
-                  setAiSettingsTab('byok');
-                  setAiSettingsOpen(true);
-                }}
-              >
-                [切换引擎 / 配置 Key]
-              </button>
-            </>
           )}
         </div>
         <div className="metrics-strip tabular-nums">
@@ -2328,13 +2319,18 @@ export default function App() {
       )}
 
       {coachBanner && (
-        <div className="ai-coach-note" style={{ marginTop: 14 }}>
+        <div className={`ai-coach-note ${coachNoteExpanded ? 'expanded' : 'collapsed'}`}>
           <div className="ai-coach-head">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span>AI 私人双拼教练 · 本轮靶向处方</span>
-              <span className="engine-stamp">
-                {coachBanner.engineLabel}
-              </span>
+            <div className="ai-coach-title-group">
+              <span className="ai-coach-label">AI 靶向处方</span>
+              {coachBanner.focus && (
+                <span className="ai-coach-focus" title={coachBanner.focus}>
+                  {coachBanner.focus}
+                </span>
+              )}
+            </div>
+            <div className="ai-coach-controls">
+              <span className="engine-stamp">{coachBanner.engineLabel}</span>
               <button
                 type="button"
                 className="engine-switch-link"
@@ -2344,25 +2340,30 @@ export default function App() {
                   setAiSettingsOpen(true);
                 }}
               >
-                [切换引擎 / 配置 Key]
+                切换引擎 / 配置 Key
+              </button>
+              <button
+                type="button"
+                className="coach-toggle-btn"
+                aria-expanded={coachNoteExpanded}
+                onClick={() => setCoachNoteExpanded((v) => !v)}
+              >
+                {coachNoteExpanded ? '收起 ▴' : '展开处方 ▾'}
               </button>
             </div>
-            <button
-              type="button"
-              style={{ color: 'var(--ink-muted)', fontSize: 12 }}
-              onClick={() => setCoachBanner(null)}
-            >
-              收起 ✕
-            </button>
           </div>
-          <div>{coachBanner.comment}</div>
-          {coachBanner.tips.length > 0 && (
-            <div className="ai-tips-row">
-              {coachBanner.tips.map((tip, idx) => (
-                <span key={idx} className="ai-tip-tag">
-                  💡 {tip}
-                </span>
-              ))}
+          {coachNoteExpanded && (
+            <div className="ai-coach-body">
+              <p className="ai-coach-comment">{coachBanner.comment}</p>
+              {coachBanner.tips.length > 0 && (
+                <div className="ai-tips-row">
+                  {coachBanner.tips.map((tip, idx) => (
+                    <span key={idx} className="ai-tip-tag">
+                      💡 {tip}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2502,9 +2503,9 @@ export default function App() {
                 </p>
               </section>
               <section className="colophon-guide-card">
-                <h2>常见错因与 7 维盲区纠错</h2>
+                <h2>常见错因与 9 维盲区纠错</h2>
                 <p>
-                  打字卡顿多由发音混淆或指法惯性引起。本地引擎实时完成 7 维盲区诊断，精准识别前后鼻音、平翘舌、n/l 混淆与相邻键手滑、韵母盲区、全拼干扰；错字即刻触发标准普通话纠音与带声调双拼码对照。
+                  打字卡顿多由发音混淆或指法惯性引起。本地引擎实时完成 9 维盲区诊断，精准识别前后鼻音、平翘舌、n/l 混淆与相邻键手滑、韵母盲区、全拼干扰；错字即刻触发标准普通话纠音与带声调双拼码对照。
                 </p>
               </section>
               <section className="colophon-guide-card">

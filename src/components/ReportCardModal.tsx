@@ -107,7 +107,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                 朱墨潮刊
               </button>
             </div>
-            <button type="button" className="modal-close" onClick={onClose}>
+            <button type="button" className="modal-close" onClick={onClose} aria-label="关闭">
               ✕
             </button>
           </div>

@@ -26,6 +26,7 @@ interface MastheadProps {
   onOpenWeeklyBoard: () => void;
   onOpenSync: () => void;
   onOpenDonate: () => void;
+  onOpenContact: () => void;
 }
 
 type OpenMenu = 'scheme' | 'camp' | 'clinic' | 'mobile' | null;
@@ -51,7 +52,8 @@ export const Masthead: React.FC<MastheadProps> = ({
   onOpenMistake,
   onOpenWeeklyBoard,
   onOpenSync,
-  onOpenDonate
+  onOpenDonate,
+  onOpenContact
 }) => {
   const schemes = SCHEME_META_LIST;
   const currentScheme = getSchemeMeta(schemeId);
@@ -335,6 +337,17 @@ export const Masthead: React.FC<MastheadProps> = ({
               >
                 <span>赞赏支持</span>
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenContact();
+                }}
+              >
+                <span>联系反馈</span>
+              </button>
             </div>
           )}
         </div>
@@ -417,6 +430,17 @@ export const Masthead: React.FC<MastheadProps> = ({
                 }}
               >
                 <span>赞赏支持</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="masthead-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenContact();
+                }}
+              >
+                <span>联系反馈</span>
               </button>
             </div>
           )}

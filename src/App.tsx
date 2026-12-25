@@ -1,5 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isChunkLoadError, tryReloadForStaleChunk } from './components/AppErrorBoundary';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  importWithRecovery,
+  isChunkLoadError,
+  lazyWithRetry,
+  tryReloadForStaleChunk
+} from './components/AppErrorBoundary';
 import { LeadKeyboard } from './components/LeadKeyboard';
 import { CONTACT_INFO } from './core/contact';
 import { Masthead } from './components/Masthead';
@@ -89,57 +94,57 @@ import {
 } from './core/sync/supabaseConfig';
 import type { SyncAuthState } from './core/sync/syncService';
 
-const AiSettingsModal = lazy(() =>
+const AiSettingsModal = lazyWithRetry(() =>
   import('./components/AiSettingsModal').then((m) => ({ default: m.AiSettingsModal }))
 );
-const ArticleCatalogPopover = lazy(() =>
+const ArticleCatalogPopover = lazyWithRetry(() =>
   import('./components/ArticleCatalogPopover').then((m) => ({
     default: m.ArticleCatalogPopover
   }))
 );
-const ClassroomModal = lazy(() =>
+const ClassroomModal = lazyWithRetry(() =>
   import('./components/ClassroomModal').then((m) => ({ default: m.ClassroomModal }))
 );
-const ClinicalCountdownBanner = lazy(() =>
+const ClinicalCountdownBanner = lazyWithRetry(() =>
   import('./components/ClinicalCountdownBanner').then((m) => ({
     default: m.ClinicalCountdownBanner
   }))
 );
-const ClinicalResultModal = lazy(() =>
+const ClinicalResultModal = lazyWithRetry(() =>
   import('./components/ClinicalResultModal').then((m) => ({
     default: m.ClinicalResultModal
   }))
 );
-const ContactModal = lazy(() =>
+const ContactModal = lazyWithRetry(() =>
   import('./components/ContactModal').then((m) => ({ default: m.ContactModal }))
 );
-const DonateModal = lazy(() =>
+const DonateModal = lazyWithRetry(() =>
   import('./components/DonateModal').then((m) => ({ default: m.DonateModal }))
 );
-const MemoryModal = lazy(() =>
+const MemoryModal = lazyWithRetry(() =>
   import('./components/MemoryModal').then((m) => ({ default: m.MemoryModal }))
 );
-const MistakeModal = lazy(() =>
+const MistakeModal = lazyWithRetry(() =>
   import('./components/MistakeModal').then((m) => ({ default: m.MistakeModal }))
 );
-const OnboardingModal = lazy(() =>
+const OnboardingModal = lazyWithRetry(() =>
   import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
 );
-const ProfileModal = lazy(() =>
+const ProfileModal = lazyWithRetry(() =>
   import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
 );
-const ReportCardModal = lazy(() =>
+const ReportCardModal = lazyWithRetry(() =>
   import('./components/ReportCardModal').then((m) => ({ default: m.ReportCardModal }))
 );
-const SessionReportModal = lazy(() =>
+const SessionReportModal = lazyWithRetry(() =>
   import('./components/SessionReportModal').then((m) => ({
     default: m.SessionReportModal
   }))
 );
-const SyncModal = lazy(() =>
+const SyncModal = lazyWithRetry(() =>
   import('./components/SyncModal').then((m) => ({ default: m.SyncModal }))
 );
-const WeeklyBoardDrawer = lazy(() =>
+const WeeklyBoardDrawer = lazyWithRetry(() =>
   import('./components/WeeklyBoardDrawer').then((m) => ({
     default: m.WeeklyBoardDrawer
   }))
@@ -289,10 +294,16 @@ export default function App() {
   useEffect(() => {
     if (loadedSchemes[prefs.schemeId]) return;
     let active = true;
-    void loadSchemeById(prefs.schemeId).then((loaded) => {
-      if (!active) return;
-      setLoadedSchemes((prev) => (prev[loaded.id] ? prev : { ...prev, [loaded.id]: loaded }));
-    });
+    void importWithRecovery(() => loadSchemeById(prefs.schemeId))
+      .then((loaded) => {
+        if (!active) return;
+        setLoadedSchemes((prev) =>
+          prev[loaded.id] ? prev : { ...prev, [loaded.id]: loaded }
+        );
+      })
+      .catch(() => {
+        if (active) showToastRef.current('双拼方案映射加载失败，请刷新重试');
+      });
     return () => {
       active = false;
     };
@@ -314,11 +325,15 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    void import('./core/pinyin/encoder').then((mod) => {
-      if (!active) return;
-      parseTextToTokensRef.current = mod.parseTextToTokens;
-      setPinyinReady(true);
-    });
+    void importWithRecovery(() => import('./core/pinyin/encoder'))
+      .then((mod) => {
+        if (!active) return;
+        parseTextToTokensRef.current = mod.parseTextToTokens;
+        setPinyinReady(true);
+      })
+      .catch(() => {
+        if (active) showToastRef.current('拼音引擎加载失败，请刷新页面重试');
+      });
     return () => {
       active = false;
     };
@@ -327,10 +342,14 @@ export default function App() {
   useEffect(() => {
     if (initialUrlParams.mode !== 'clinical' || clinicalPassage) return;
     let active = true;
-    void import('./core/leaderboard/clinicalService').then(({ buildClinicalPassage }) => {
-      if (!active) return;
-      setClinicalPassage(buildClinicalPassage());
-    });
+    void importWithRecovery(() => import('./core/leaderboard/clinicalService'))
+      .then(({ buildClinicalPassage }) => {
+        if (!active) return;
+        setClinicalPassage(buildClinicalPassage());
+      })
+      .catch(() => {
+        if (active) showToastRef.current('压测语料加载失败，请刷新重试');
+      });
     return () => {
       active = false;
     };
@@ -383,6 +402,14 @@ export default function App() {
   const [guideKeys, setGuideKeys] = useState<string[]>([]);
   const [zenActive, setZenActive] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+
+  const showToast = useCallback((msg: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, msg }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 2600);
+  }, []);
 
   // Modal states
   const [reportOpen, setReportOpen] = useState(false);
@@ -482,13 +509,8 @@ export default function App() {
     wrongChars: []
   });
 
-  const showToast = useCallback((msg: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, msg }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2600);
-  }, []);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   // Clean up deep-link query params (?scheme=... / ?mode=clinical) and notify user
   useEffect(() => {
@@ -532,10 +554,13 @@ export default function App() {
     if (!isSupabaseConfigured() || cloudAuthStartedRef.current) return;
     cloudAuthStartedRef.current = true;
 
-    void Promise.all([
-      import('./core/sync/syncService'),
-      import('./core/leaderboard/clinicalService')
-    ]).then(([syncMod, clinicalMod]) => {
+    void importWithRecovery(() =>
+      Promise.all([
+        import('./core/sync/syncService'),
+        import('./core/leaderboard/clinicalService')
+      ])
+    )
+      .then(([syncMod, clinicalMod]) => {
       const syncUser = async (state: SyncAuthState) => {
         setAuthState(state);
         if (state.user) {
@@ -614,7 +639,12 @@ export default function App() {
       cloudAuthUnsubRef.current = syncMod.subscribeAuthChange((nextState) => {
         void syncUser(nextState);
       });
-    });
+    })
+      .catch(() => {
+        cloudAuthStartedRef.current = false;
+        setSyncing(false);
+        showToast('云同步服务加载失败，可继续本地练习');
+      });
   }, [showToast]);
 
   useEffect(() => {
@@ -768,21 +798,26 @@ export default function App() {
         return;
       }
 
-      void import('./core/corpus/campCorpus').then(({ SPECIALIZED_CORPUS }) => {
-        const pool = SPECIALIZED_CORPUS[cat] || MIXED_ARTICLES;
-        const { article, nextRecentIds } = pickNextArticleFromPool(pool, {
-          currentId: currentPresetArticle.id,
-          currentTopic: currentPresetArticle.topic,
-          recentIds: recentHistoryRef.current[cat] || []
+      void importWithRecovery(() => import('./core/corpus/campCorpus'))
+        .then(({ SPECIALIZED_CORPUS }) => {
+          const pool = SPECIALIZED_CORPUS[cat] || MIXED_ARTICLES;
+          const { article, nextRecentIds } = pickNextArticleFromPool(pool, {
+            currentId: currentPresetArticle.id,
+            currentTopic: currentPresetArticle.topic,
+            recentIds: recentHistoryRef.current[cat] || []
+          });
+          applyArticle(article, nextRecentIds);
+        })
+        .catch(() => {
+          showToast('专项语料加载失败，请稍后重试');
         });
-        applyArticle(article, nextRecentIds);
-      });
     },
     [
       currentPresetArticle.id,
       currentPresetArticle.topic,
       resetTypingState,
       scheme,
+      showToast,
       tokenizeText
     ]
   );
@@ -823,13 +858,15 @@ export default function App() {
         return;
       }
 
-      void import('./core/leaderboard/clinicalService').then(
-        ({ buildClinicalPassage }) => {
+      void importWithRecovery(() => import('./core/leaderboard/clinicalService'))
+        .then(({ buildClinicalPassage }) => {
           applyPassage(buildClinicalPassage());
-        }
-      );
+        })
+        .catch(() => {
+          showToast('60s 压测语料加载失败，请稍后重试');
+        });
     },
-    [clinicalPassage, ensureCloudAuthReady, resetTypingState, scheme, tokenizeText]
+    [clinicalPassage, ensureCloudAuthReady, resetTypingState, scheme, showToast, tokenizeText]
   );
 
   const exitClinicalMode = useCallback(() => {
@@ -841,14 +878,18 @@ export default function App() {
     (id: SchemeId) => {
       setPrefs((p) => ({ ...p, schemeId: id, hasSelectedScheme: true }));
       setShowOnboarding(false);
-      void loadSchemeById(id).then((nextScheme) => {
-        setLoadedSchemes((prev) =>
-          prev[nextScheme.id] ? prev : { ...prev, [nextScheme.id]: nextScheme }
-        );
-        const nextTokens = tokenizeText(currentArticle.text, nextScheme);
-        resetTypingState(nextTokens);
-        showToast(`已切换至「${nextScheme.name}」`);
-      });
+      void importWithRecovery(() => loadSchemeById(id))
+        .then((nextScheme) => {
+          setLoadedSchemes((prev) =>
+            prev[nextScheme.id] ? prev : { ...prev, [nextScheme.id]: nextScheme }
+          );
+          const nextTokens = tokenizeText(currentArticle.text, nextScheme);
+          resetTypingState(nextTokens);
+          showToast(`已切换至「${nextScheme.name}」`);
+        })
+        .catch(() => {
+          showToast('切换方案失败，请刷新页面重试');
+        });
     },
     [currentArticle.text, resetTypingState, showToast, tokenizeText]
   );
@@ -856,7 +897,9 @@ export default function App() {
   const handleRunTargetedTraining = useCallback(async () => {
     setAiLoading(true);
     try {
-      const { generateTargetedTraining } = await import('./core/ai/router');
+      const { generateTargetedTraining } = await importWithRecovery(() =>
+        import('./core/ai/router')
+      );
       const response = await generateTargetedTraining({
         archive: archiveRef.current,
         scheme,
@@ -914,10 +957,22 @@ export default function App() {
             : 'AI 靶向特训已载入'
         );
       }
+    } catch (err) {
+      if (isChunkLoadError(err) && tryReloadForStaleChunk()) {
+        return;
+      }
+      showToast('靶向特训生成失败，请稍后重试');
     } finally {
       setAiLoading(false);
     }
-  }, [authState.session?.access_token, byokConfig, resetTypingState, scheme, showToast]);
+  }, [
+    authState.session?.access_token,
+    byokConfig,
+    resetTypingState,
+    scheme,
+    showToast,
+    tokenizeText
+  ]);
 
   const flashKey = useCallback((k: string) => {
     setPressedKeys((prev) => new Set(prev).add(k));
@@ -954,8 +1009,8 @@ export default function App() {
         setClinicalPhase('running');
         setClinicalRemainingSec(60);
         if (authState.user) {
-          const p = import('./core/leaderboard/clinicalService').then(
-            ({ startClinicalSession }) =>
+          const p = import('./core/leaderboard/clinicalService')
+            .then(({ startClinicalSession }) =>
               startClinicalSession(scheme.id).then((res) => {
                 if (res.ok && res.sessionId) {
                   clinicalSessionIdRef.current = res.sessionId;
@@ -963,12 +1018,13 @@ export default function App() {
                 }
                 return res;
               })
-          );
+            )
+            .catch(() => ({ ok: false, error: '云端压测会话启动失败' }));
           clinicalStartPromiseRef.current = p;
         } else if (authState.configured) {
           const runSeq = clinicalRunSeqRef.current;
-          const p = import('./core/leaderboard/clinicalService').then(
-            ({ startGuestClinicalSession }) =>
+          const p = import('./core/leaderboard/clinicalService')
+            .then(({ startGuestClinicalSession }) =>
               startGuestClinicalSession(scheme.id).then((res) => {
                 if (
                   clinicalRunSeqRef.current === runSeq &&
@@ -985,7 +1041,8 @@ export default function App() {
                 }
                 return res;
               })
-          );
+            )
+            .catch(() => ({ ok: false, error: '匿名压测锁分启动失败' }));
           guestStartPromiseRef.current = p;
         }
       }
@@ -1173,11 +1230,15 @@ export default function App() {
 
           if (finished && authState.user) {
             const userId = authState.user.id;
-            void import('./core/sync/syncService').then(({ pushArchive }) =>
-              pushArchive(userId, updated).then((ok) => {
-                if (ok) setLastSyncedAt(Date.now());
-              })
-            );
+            void import('./core/sync/syncService')
+              .then(({ pushArchive }) =>
+                pushArchive(userId, updated).then((ok) => {
+                  if (ok) setLastSyncedAt(Date.now());
+                })
+              )
+              .catch(() => {
+                // Ignore background sync failure; local IndexedDB copy is preserved
+              });
           }
 
           return updated;
@@ -1413,11 +1474,11 @@ export default function App() {
     if (!pinyinReady || pendingKeysRef.current.length === 0) return;
     const currentTok = tokens[cursorIdx];
     if (!currentTok || !currentTok.isHan || !currentTok.code) return;
-    const queued = pendingKeysRef.current.splice(0, pendingKeysRef.current.length);
-    for (const k of queued) {
-      handleLetterKey(k);
+    const nextKey = pendingKeysRef.current.shift();
+    if (nextKey) {
+      handleLetterKey(nextKey);
     }
-  }, [cursorIdx, handleLetterKey, pinyinReady, tokens]);
+  }, [cursorIdx, handleLetterKey, inputBuffer, pinyinReady, tokens]);
 
   const cycleHintMode = useCallback(() => {
     const order: HintMode[] = ['hidden', 'current', 'all'];
@@ -1459,10 +1520,43 @@ export default function App() {
     teacherAudio.stop();
     playCompletionChime(prefs.soundMode);
 
-    const [clinicalMod, syncMod] = await Promise.all([
-      import('./core/leaderboard/clinicalService'),
-      import('./core/sync/syncService')
-    ]);
+    let clinicalMod: typeof import('./core/leaderboard/clinicalService');
+    let syncMod: typeof import('./core/sync/syncService');
+    try {
+      [clinicalMod, syncMod] = await importWithRecovery(() =>
+        Promise.all([
+          import('./core/leaderboard/clinicalService'),
+          import('./core/sync/syncService')
+        ])
+      );
+    } catch {
+      const stats = clinicalStatsRef.current;
+      const totalTried = stats.correct + stats.wrong;
+      const accuracy =
+        totalTried > 0 ? Number(((stats.correct / totalTried) * 100).toFixed(2)) : 0;
+      const wpm = Number(stats.charCount.toFixed(1));
+      setClinicalResult({
+        schemeId: scheme.id,
+        weekKey: '',
+        wpm,
+        accuracy,
+        charCount: stats.charCount,
+        correctCount: stats.correct,
+        wrongCount: stats.wrong,
+        wrongChars: stats.wrongChars,
+        telemetry: {
+          mean_iki: 0,
+          std_iki: 0,
+          min_iki: 0,
+          sample_count: 0,
+          blur_count: telemetryRef.current.blurCount
+        },
+        finishedAt: Date.now()
+      });
+      setClinicalResultOpen(true);
+      showToast('云端成绩服务加载失败，已展示本地 60s 测速结果');
+      return;
+    }
 
     const stats = clinicalStatsRef.current;
     const totalTried = stats.correct + stats.wrong;
@@ -1811,7 +1905,7 @@ export default function App() {
           void preloadSoundPack(soundModeRef.current);
         }
         preloadOtherSchemes(schemeIdRef.current);
-        void import('./core/corpus/campCorpus');
+        void import('./core/corpus/campCorpus').catch(() => {});
       });
     };
 
@@ -1870,6 +1964,7 @@ export default function App() {
           setSyncOpen(false);
           setPosterOpen(false);
           setDonateOpen(false);
+          setContactOpen(false);
         }
         return;
       }
@@ -2022,15 +2117,22 @@ export default function App() {
   const handleManualSync = useCallback(async () => {
     if (!authState.user) return;
     setSyncing(true);
-    const { pullAndMergeArchive } = await import('./core/sync/syncService');
-    const res = await pullAndMergeArchive(authState.user.id, archive);
-    setSyncing(false);
-    if (res.synced) {
-      setArchive(res.archive);
-      setLastSyncedAt(Date.now());
-      showToast('已与云端档案完成合并同步');
-    } else {
-      showToast('同步失败，请检查网络连接');
+    try {
+      const { pullAndMergeArchive } = await importWithRecovery(() =>
+        import('./core/sync/syncService')
+      );
+      const res = await pullAndMergeArchive(authState.user.id, archive);
+      if (res.synced) {
+        setArchive(res.archive);
+        setLastSyncedAt(Date.now());
+        showToast('已与云端档案完成合并同步');
+      } else {
+        showToast('同步失败，请检查网络连接');
+      }
+    } catch {
+      showToast('同步模块加载失败，请稍后重试');
+    } finally {
+      setSyncing(false);
     }
   }, [archive, authState.user, showToast]);
 
@@ -2105,6 +2207,7 @@ export default function App() {
         }}
         onOpenSync={() => openSyncModal('default')}
         onOpenDonate={() => setDonateOpen(true)}
+        onOpenContact={() => setContactOpen(true)}
       />
 
       <div className="sub-header">
@@ -2348,8 +2451,15 @@ export default function App() {
             className="colophon-donate-link"
             onClick={() => setContactOpen(true)}
           >
-            联系反馈
+            联系反馈（QQ {CONTACT_INFO.qq}）
           </button>
+          <span aria-hidden="true">·</span>
+          <a
+            href={`mailto:${CONTACT_INFO.email}`}
+            className="colophon-nav-link"
+          >
+            {CONTACT_INFO.email}
+          </a>
           <span aria-hidden="true">·</span>
           <a
             href={CONTACT_INFO.githubIssuesUrl}
@@ -2679,11 +2789,11 @@ export default function App() {
               openSyncModal('default');
             }}
             onClaimAndOpenSync={(claim, predictedRank) => {
-              void import('./core/leaderboard/clinicalService').then(
-                ({ savePendingGuestClaim }) => {
+              void import('./core/leaderboard/clinicalService')
+                .then(({ savePendingGuestClaim }) => {
                   savePendingGuestClaim(claim);
-                }
-              );
+                })
+                .catch(() => {});
               setClinicalResultOpen(false);
               openSyncModal('claim', {
                 wpm: claim.wpm,

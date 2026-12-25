@@ -5,6 +5,11 @@ import {
   resolveClientIpHash
 } from '../api/_rateLimit';
 import {
+  importWithRecovery,
+  isChunkLoadError
+} from '../src/components/AppErrorBoundary';
+import { CONTACT_INFO } from '../src/core/contact';
+import {
   isPasteOrDropInputType,
   MAX_BURST_KEYS_PER_INPUT,
   parseMobileInputValue
@@ -426,5 +431,28 @@ describe('High-Concurrency Guardrails, Anti-Cheat & Resilience', () => {
         MAX_BURST_KEYS_PER_INPUT
       );
     }
+  });
+
+  it('detects stale chunk errors, retries transient dynamic imports, and exposes feedback contact info', async () => {
+    expect(
+      isChunkLoadError(new Error('Failed to fetch dynamically imported module'))
+    ).toBe(true);
+    expect(
+      isChunkLoadError(new Error("'text/html' is not a valid JavaScript MIME type"))
+    ).toBe(true);
+    expect(isChunkLoadError(new Error('Network offline'))).toBe(false);
+
+    let attempts = 0;
+    const recovered = await importWithRecovery(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('Transient socket reset');
+      return { ok: true };
+    }, 10);
+    expect(attempts).toBe(2);
+    expect(recovered).toEqual({ ok: true });
+
+    expect(CONTACT_INFO.qq).toBe('3143721662');
+    expect(CONTACT_INFO.email).toBe('Risingsun831@163.com');
+    expect(CONTACT_INFO.qqQrPath).toBe('/qq-contact.jpg');
   });
 });

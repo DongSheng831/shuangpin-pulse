@@ -9,9 +9,36 @@ export function isChunkLoadError(error: unknown): boolean {
     error instanceof Error
       ? `${error.name}: ${error.message}`
       : String(error ?? '');
-  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|Expected a JavaScript|text\/html/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|ChunkLoadError|Expected a JavaScript|text\/html/i.test(
     msg
   );
+}
+
+export async function clearLegacyAssetCachesAndActivateSw(): Promise<void> {
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith('shuangpin-assets'))
+          .map((k) => caches.delete(k))
+      );
+    }
+  } catch {
+    // Ignore cache cleanup errors
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      await reg?.update().catch(() => {});
+    }
+  } catch {
+    // Ignore SW update errors
+  }
 }
 
 export function tryReloadForStaleChunk(): boolean {
@@ -25,8 +52,49 @@ export function tryReloadForStaleChunk(): boolean {
   } catch {
     return false;
   }
-  window.location.reload();
+
+  let reloaded = false;
+  const doReload = () => {
+    if (reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  };
+
+  const timer = window.setTimeout(doReload, 400);
+  void clearLegacyAssetCachesAndActivateSw().finally(() => {
+    window.clearTimeout(timer);
+    doReload();
+  });
   return true;
+}
+
+export async function importWithRecovery<T>(
+  factory: () => Promise<T>,
+  retryDelayMs = 350
+): Promise<T> {
+  try {
+    return await factory();
+  } catch (firstErr) {
+    if (isChunkLoadError(firstErr)) {
+      tryReloadForStaleChunk();
+      throw firstErr;
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    try {
+      return await factory();
+    } catch (secondErr) {
+      if (isChunkLoadError(secondErr)) {
+        tryReloadForStaleChunk();
+      }
+      throw secondErr;
+    }
+  }
+}
+
+export function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(() => importWithRecovery(factory));
 }
 
 interface AppErrorBoundaryProps {

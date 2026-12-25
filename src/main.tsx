@@ -1,12 +1,23 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { AppErrorBoundary, tryReloadForStaleChunk } from './components/AppErrorBoundary';
+import {
+  AppErrorBoundary,
+  clearLegacyAssetCachesAndActivateSw,
+  isChunkLoadError,
+  tryReloadForStaleChunk
+} from './components/AppErrorBoundary';
 import './styles/magazine.css';
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
     if (tryReloadForStaleChunk()) {
+      event.preventDefault();
+    }
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    if (isChunkLoadError(event.reason) && tryReloadForStaleChunk()) {
       event.preventDefault();
     }
   });
@@ -28,9 +39,18 @@ if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in 
         : (cb: () => void) => window.setTimeout(cb, 2000);
 
     scheduleIdle(() => {
-      void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-        // Ignore service worker registration errors
-      });
+      void clearLegacyAssetCachesAndActivateSw();
+      void navigator.serviceWorker
+        .register('/sw.js', { scope: '/' })
+        .then((reg) => {
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          return reg.update().catch(() => {});
+        })
+        .catch(() => {
+          // Ignore service worker registration errors
+        });
     });
   };
 

@@ -93,6 +93,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [
           /^\/api\//,
           /^\/robots\.txt(?:\?|$)/,
@@ -121,20 +124,6 @@ export default defineConfig({
         ],
         runtimeCaching: [
           {
-            urlPattern: /^\/assets\/.*\.(?:js|css)$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'shuangpin-assets-v1',
-              expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 30 * 24 * 60 * 60
-              },
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          },
-          {
             urlPattern: /^\/sounds\/.*\.mp3$/i,
             handler: 'CacheFirst',
             options: {
@@ -144,7 +133,7 @@ export default defineConfig({
                 maxAgeSeconds: 30 * 24 * 60 * 60
               },
               cacheableResponse: {
-                statuses: [0, 200]
+                statuses: [200]
               }
             }
           }

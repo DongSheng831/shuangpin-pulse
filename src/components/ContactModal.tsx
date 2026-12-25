@@ -73,6 +73,10 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             <img
               src={CONTACT_INFO.qqQrPath}
               alt={`QQ 联系二维码（${CONTACT_INFO.qq}）`}
+              width={180}
+              height={320}
+              loading="eager"
+              decoding="async"
               className="contact-qr-img"
             />
           </div>

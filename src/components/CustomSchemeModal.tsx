@@ -10,6 +10,7 @@ import {
 } from '../core/schemes/customSchemes';
 import type { SchemeId } from '../core/schemes/types';
 import { ModalCloseButton } from './ModalCloseButton';
+import { VisualSchemeBuilder } from './VisualSchemeBuilder';
 
 interface CustomSchemeModalProps {
   open: boolean;
@@ -37,7 +38,10 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
   onClose,
   onToast
 }) => {
-  const [tab, setTab] = useState<'import' | 'manage'>('import');
+  const [tab, setTab] = useState<'visual' | 'import' | 'manage'>('visual');
+  const [editingScheme, setEditingScheme] = useState<CustomShuangpinScheme | null>(
+    null
+  );
   const [jsonText, setJsonText] = useState('');
   const [dupStrategy, setDupStrategy] = useState<'overwrite' | 'rename'>('overwrite');
   const [trialIndex, setTrialIndex] = useState(0);
@@ -49,7 +53,8 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setTab(customSchemes.length > 0 && !jsonText ? 'manage' : 'import');
+    setEditingScheme(null);
+    setTab('visual');
   }, [open]);
 
   const validation = useMemo(
@@ -178,7 +183,10 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
   };
 
   const handleSave = () => {
-    if (!validation.valid || !validation.scheme) return;
+    if (!validation.valid || !validation.scheme) {
+      onToast(validation.errors[0] || '请先粘贴并通过 4 项 JSON 校验');
+      return;
+    }
     const { nextList, saved } = upsertCustomScheme(
       customSchemes,
       validation.scheme,
@@ -218,11 +226,20 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
             <button
               type="button"
               role="tab"
+              aria-selected={tab === 'visual'}
+              className={`custom-scheme-tab ${tab === 'visual' ? 'active' : ''}`}
+              onClick={() => setTab('visual')}
+            >
+              可视化拼装
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={tab === 'import'}
               className={`custom-scheme-tab ${tab === 'import' ? 'active' : ''}`}
               onClick={() => setTab('import')}
             >
-              导入新方案
+              JSON 导入
             </button>
             <button
               type="button"
@@ -235,7 +252,27 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
             </button>
           </div>
 
-          {tab === 'import' ? (
+          {tab === 'visual' ? (
+            <VisualSchemeBuilder
+              initialScheme={editingScheme}
+              existingSchemes={customSchemes}
+              onSaveAndEnable={(scheme, strategy) => {
+                const { nextList, saved } = upsertCustomScheme(
+                  customSchemes,
+                  scheme,
+                  strategy
+                );
+                onSaveAndEnable(saved, nextList);
+              }}
+              onExportToJsonTab={(generatedJson) => {
+                setJsonText(generatedJson);
+                setTab('import');
+                onToast('已将当前拼装键位转为标准 JSON');
+              }}
+              onCancel={onClose}
+              onToast={onToast}
+            />
+          ) : tab === 'import' ? (
             <>
               <div className="custom-scheme-toolbar">
                 <div className="custom-scheme-toolbar-actions">
@@ -454,6 +491,16 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
                         <button
                           type="button"
                           className="btn-mag"
+                          onClick={() => {
+                            setEditingScheme(item);
+                            setTab('visual');
+                          }}
+                        >
+                          可视化编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-mag"
                           onClick={() => handleExport(item)}
                         >
                           导出 JSON
@@ -474,21 +521,23 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
           )}
         </div>
 
-        <div className="modal-foot">
-          <button type="button" className="btn-mag" onClick={onClose}>
-            取消
-          </button>
-          {tab === 'import' && (
-            <button
-              type="button"
-              className="btn-mag primary"
-              disabled={!validation.valid}
-              onClick={handleSave}
-            >
-              保存并启用
+        {tab !== 'visual' && (
+          <div className="modal-foot">
+            <button type="button" className="btn-mag" onClick={onClose}>
+              取消
             </button>
-          )}
-        </div>
+            {tab === 'import' && (
+              <button
+                type="button"
+                className={`btn-mag primary ${!validation.valid ? 'is-muted' : ''}`}
+                aria-disabled={!validation.valid}
+                onClick={handleSave}
+              >
+                保存并启用
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -311,6 +311,8 @@ export default function App() {
   const [customSchemes, setCustomSchemes] = useState<CustomShuangpinScheme[]>(() =>
     loadCustomSchemes()
   );
+  const customSchemesRef = useRef<CustomShuangpinScheme[]>(customSchemes);
+  customSchemesRef.current = customSchemes;
   const [customSchemeModalOpen, setCustomSchemeModalOpen] = useState(false);
 
   const customRuntimeSchemes = useMemo(() => {
@@ -613,13 +615,20 @@ export default function App() {
             syncMod.saveLastLoginEmail(state.user.email);
           }
           setSyncing(true);
+          const localSnapshot: UserArchive = {
+            ...archiveRef.current,
+            customSchemes: customSchemesRef.current
+          };
           const [res, lbRes] = await Promise.all([
-            syncMod.pullAndMergeArchive(state.user.id, archiveRef.current),
+            syncMod.pullAndMergeArchive(state.user.id, localSnapshot),
             clinicalMod.fetchLeaderboardProfile(state.user.id)
           ]);
           setSyncing(false);
           if (res.synced) {
             setArchive(res.archive);
+            const syncedCustom = res.archive.customSchemes || [];
+            saveCustomSchemes(syncedCustom);
+            setCustomSchemes(syncedCustom);
             setLastSyncedAt(Date.now());
           }
           let activeProfile = lbRes.ok ? lbRes.profile : null;
@@ -952,9 +961,40 @@ export default function App() {
       setCustomSchemeModalOpen(false);
       const nextTokens = tokenizeText(currentArticle.text, nextRuntime);
       resetTypingState(nextTokens);
-      showToast(`已保存并启用「${saved.name}」`);
+
+      const now = Date.now();
+      const nextDeleted = { ...(archiveRef.current.deletedCustomSchemeIds || {}) };
+      delete nextDeleted[saved.id];
+      const updatedArchive: UserArchive = {
+        ...archiveRef.current,
+        updatedAt: now,
+        customSchemes: nextList,
+        deletedCustomSchemeIds: nextDeleted
+      };
+      setArchive(updatedArchive);
+      void saveArchive(updatedArchive);
+
+      if (authState.user) {
+        const userId = authState.user.id;
+        void import('./core/sync/syncService')
+          .then(({ pushArchive }) =>
+            pushArchive(userId, updatedArchive).then((ok) => {
+              if (ok) {
+                setLastSyncedAt(Date.now());
+                showToast(`已保存并云端同步「${saved.name}」`);
+              } else {
+                showToast(`已保存并启用「${saved.name}」（云端同步稍后重试）`);
+              }
+            })
+          )
+          .catch(() => {
+            showToast(`已保存并启用「${saved.name}」`);
+          });
+      } else {
+        showToast(`已保存并启用「${saved.name}」`);
+      }
     },
-    [currentArticle.text, resetTypingState, showToast, tokenizeText]
+    [authState.user, currentArticle.text, resetTypingState, showToast, tokenizeText]
   );
 
   const handleDeleteCustomScheme = useCallback(
@@ -962,6 +1002,31 @@ export default function App() {
       const nextList = deleteCustomScheme(customSchemes, id);
       saveCustomSchemes(nextList);
       setCustomSchemes(nextList);
+
+      const now = Date.now();
+      const updatedArchive: UserArchive = {
+        ...archiveRef.current,
+        updatedAt: now,
+        customSchemes: nextList,
+        deletedCustomSchemeIds: {
+          ...(archiveRef.current.deletedCustomSchemeIds || {}),
+          [id]: now
+        }
+      };
+      setArchive(updatedArchive);
+      void saveArchive(updatedArchive);
+
+      if (authState.user) {
+        const userId = authState.user.id;
+        void import('./core/sync/syncService')
+          .then(({ pushArchive }) =>
+            pushArchive(userId, updatedArchive).then((ok) => {
+              if (ok) setLastSyncedAt(Date.now());
+            })
+          )
+          .catch(() => {});
+      }
+
       if (prefs.schemeId === id) {
         setPrefs((p) => ({ ...p, schemeId: 'zrm' }));
         const nextTokens = tokenizeText(currentArticle.text, ZRM_SCHEME);
@@ -971,7 +1036,7 @@ export default function App() {
         showToast('已删除自定义方案');
       }
     },
-    [currentArticle.text, customSchemes, prefs.schemeId, resetTypingState, showToast, tokenizeText]
+    [authState.user, currentArticle.text, customSchemes, prefs.schemeId, resetTypingState, showToast, tokenizeText]
   );
 
   const handleExportCustomScheme = useCallback(
@@ -2231,9 +2296,16 @@ export default function App() {
       const { pullAndMergeArchive } = await importWithRecovery(() =>
         import('./core/sync/syncService')
       );
-      const res = await pullAndMergeArchive(authState.user.id, archive);
+      const localSnapshot: UserArchive = {
+        ...archive,
+        customSchemes: customSchemesRef.current
+      };
+      const res = await pullAndMergeArchive(authState.user.id, localSnapshot);
       if (res.synced) {
         setArchive(res.archive);
+        const syncedCustom = res.archive.customSchemes || [];
+        saveCustomSchemes(syncedCustom);
+        setCustomSchemes(syncedCustom);
         setLastSyncedAt(Date.now());
         showToast('已与云端档案完成合并同步');
       } else {
@@ -2980,6 +3052,12 @@ export default function App() {
             open={customSchemeModalOpen}
             activeSchemeId={prefs.schemeId}
             customSchemes={customSchemes}
+            isCloudSignedIn={Boolean(authState.user)}
+            syncing={syncing}
+            onOpenSync={() => {
+              setCustomSchemeModalOpen(false);
+              openSyncModal('default');
+            }}
             onSaveAndEnable={handleSaveCustomScheme}
             onSelectScheme={handleSelectScheme}
             onDeleteScheme={handleDeleteCustomScheme}

@@ -1,6 +1,10 @@
 import { openDB } from 'idb';
 import type { KeyStat } from '../../components/LeadKeyboard';
 import type { DiagDimensionKey, MotorDimKey, PhoneticDimKey } from '../diagnosis/diagnoser';
+import {
+  validateCustomSchemeJson,
+  type CustomShuangpinScheme
+} from '../schemes/customSchemes';
 import { isBuiltInSchemeId, isCustomSchemeId, SCHEME_ORDER } from '../schemes/meta';
 import type { SchemeId } from '../schemes/types';
 import type {
@@ -144,8 +148,36 @@ export function createDefaultArchive(): UserArchive {
     sessionLogs: [],
     dailyHistory: {},
     aiMemos: [],
-    customMistakes: ['清静', '认真', '情况', '仿佛']
+    customMistakes: ['清静', '认真', '情况', '仿佛'],
+    customSchemes: [],
+    deletedCustomSchemeIds: {}
   };
+}
+
+function normalizeCustomSchemesList(raw: unknown): CustomShuangpinScheme[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: CustomShuangpinScheme[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const check = validateCustomSchemeJson(JSON.stringify(item), []);
+    if (check.valid && check.scheme && !seen.has(check.scheme.id)) {
+      seen.add(check.scheme.id);
+      valid.push(check.scheme);
+    }
+  }
+  return valid;
+}
+
+function normalizeDeletedCustomIds(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (isCustomSchemeId(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      result[k] = v;
+    }
+  }
+  return result;
 }
 
 export function normalizeArchive(raw: Partial<UserArchive> | null | undefined): UserArchive {
@@ -187,7 +219,9 @@ export function normalizeArchive(raw: Partial<UserArchive> | null | undefined): 
     aiMemos: Array.isArray(raw.aiMemos) ? [...raw.aiMemos] : [],
     customMistakes: Array.isArray(raw.customMistakes)
       ? [...raw.customMistakes]
-      : [...def.customMistakes]
+      : [...def.customMistakes],
+    customSchemes: normalizeCustomSchemesList(raw.customSchemes),
+    deletedCustomSchemeIds: normalizeDeletedCustomIds(raw.deletedCustomSchemeIds)
   };
 }
 

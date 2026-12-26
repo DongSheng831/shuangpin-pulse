@@ -16,6 +16,9 @@ interface CustomSchemeModalProps {
   open: boolean;
   activeSchemeId: SchemeId;
   customSchemes: CustomShuangpinScheme[];
+  isCloudSignedIn?: boolean;
+  syncing?: boolean;
+  onOpenSync?: () => void;
   onSaveAndEnable: (
     saved: CustomShuangpinScheme,
     nextList: CustomShuangpinScheme[]
@@ -32,6 +35,9 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
   open,
   activeSchemeId,
   customSchemes,
+  isCloudSignedIn = false,
+  syncing = false,
+  onOpenSync,
   onSaveAndEnable,
   onSelectScheme,
   onDeleteScheme,
@@ -222,6 +228,29 @@ export const CustomSchemeModal: React.FC<CustomSchemeModalProps> = ({
         </div>
 
         <div className="modal-body">
+          <div className="custom-cloud-strip">
+            {isCloudSignedIn ? (
+              <span className="custom-cloud-status synced">
+                {syncing ? '☁ 正在与云端同步自定义方案...' : '☁ 已开启云端保存（新增、修改与删除将自动同步至账号）'}
+              </span>
+            ) : (
+              <>
+                <span className="custom-cloud-status">
+                  当前仅存本机 · 登录后可跨设备云端保存自定义方案
+                </span>
+                {onOpenSync && (
+                  <button
+                    type="button"
+                    className="link-subtle"
+                    onClick={onOpenSync}
+                  >
+                    登录同步
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
           <div className="custom-scheme-tabs" role="tablist">
             <button
               type="button"

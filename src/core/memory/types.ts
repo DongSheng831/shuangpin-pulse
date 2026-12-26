@@ -1,5 +1,6 @@
 import type { KeyStat } from '../../components/LeadKeyboard';
 import type { MotorDimKey, PhoneticDimKey } from '../diagnosis/diagnoser';
+import type { CustomShuangpinScheme } from '../schemes/customSchemes';
 import type { SchemeId } from '../schemes/types';
 
 export interface DiagBucket {
@@ -54,4 +55,6 @@ export interface UserArchive {
   dailyHistory: Record<string, DailyRecord>;
   aiMemos: AiMemo[];
   customMistakes: string[];
+  customSchemes?: CustomShuangpinScheme[];
+  deletedCustomSchemeIds?: Record<string, number>;
 }

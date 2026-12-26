@@ -13,6 +13,7 @@ import type {
   SessionLogEntry,
   UserArchive
 } from '../memory/types';
+import type { CustomShuangpinScheme } from '../schemes/customSchemes';
 import { isBuiltInSchemeId, isCustomSchemeId, SCHEME_ORDER } from '../schemes/meta';
 
 function mergeBucket(a?: DiagBucket, b?: DiagBucket): DiagBucket {
@@ -102,6 +103,59 @@ function mergeCharMemory(
     };
   }
   return merged;
+}
+
+function mergeCustomSchemes(
+  localSchemes: CustomShuangpinScheme[] = [],
+  localDeleted: Record<string, number> = {},
+  remoteSchemes: CustomShuangpinScheme[] = [],
+  remoteDeleted: Record<string, number> = {}
+): {
+  customSchemes: CustomShuangpinScheme[];
+  deletedCustomSchemeIds: Record<string, number>;
+} {
+  const deletedMap: Record<string, number> = {};
+  for (const [id, ts] of [
+    ...Object.entries(localDeleted),
+    ...Object.entries(remoteDeleted)
+  ]) {
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+      deletedMap[id] = Math.max(deletedMap[id] || 0, ts);
+    }
+  }
+
+  const byId = new Map<string, CustomShuangpinScheme>();
+  for (const item of [...localSchemes, ...remoteSchemes]) {
+    if (!item || typeof item !== 'object' || !item.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+      continue;
+    }
+    const prevTs = prev.updatedAt || 0;
+    const nextTs = item.updatedAt || 0;
+    if (nextTs >= prevTs) {
+      byId.set(item.id, item);
+    }
+  }
+
+  const customSchemes: CustomShuangpinScheme[] = [];
+  for (const [id, scheme] of byId.entries()) {
+    const deletedAt = deletedMap[id] || 0;
+    const schemeTs = scheme.updatedAt || 0;
+    if (deletedAt > 0 && deletedAt >= schemeTs) {
+      continue;
+    }
+    if (deletedAt > 0 && schemeTs > deletedAt) {
+      delete deletedMap[id];
+    }
+    customSchemes.push(scheme);
+  }
+
+  return {
+    customSchemes,
+    deletedCustomSchemeIds: deletedMap
+  };
 }
 
 /**
@@ -204,6 +258,13 @@ export function mergeArchives(
     }
   }
 
+  const mergedCustom = mergeCustomSchemes(
+    local.customSchemes,
+    local.deletedCustomSchemeIds,
+    remote.customSchemes,
+    remote.deletedCustomSchemeIds
+  );
+
   return {
     schemaVersion: 2,
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
@@ -214,6 +275,8 @@ export function mergeArchives(
     sessionLogs,
     dailyHistory,
     aiMemos,
-    customMistakes
+    customMistakes,
+    customSchemes: mergedCustom.customSchemes,
+    deletedCustomSchemeIds: mergedCustom.deletedCustomSchemeIds
   };
 }

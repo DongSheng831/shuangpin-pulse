@@ -224,6 +224,59 @@ describe('Custom Shuangpin Schemes & Weekly Board Open Access', () => {
     expect(merged.keyStatsByScheme.custom_demo_shuangpin[';'].ok).toBe(8);
   });
 
+  it('merges custom schemes idempotently with newer-wins & deletion tombstones', () => {
+    const schemeA: CustomShuangpinScheme = {
+      ...STANDARD_CUSTOM_SCHEME_TEMPLATE,
+      id: 'custom_alpha',
+      name: '旧版Alpha',
+      updatedAt: 1000
+    };
+    const schemeANewer: CustomShuangpinScheme = {
+      ...STANDARD_CUSTOM_SCHEME_TEMPLATE,
+      id: 'custom_alpha',
+      name: '新版Alpha',
+      updatedAt: 2000
+    };
+    const schemeB: CustomShuangpinScheme = {
+      ...STANDARD_CUSTOM_SCHEME_TEMPLATE,
+      id: 'custom_beta',
+      name: 'Beta方案',
+      updatedAt: 1500
+    };
+
+    const local = createDefaultArchive();
+    local.customSchemes = [schemeA];
+    const remote = createDefaultArchive();
+    remote.customSchemes = [schemeANewer, schemeB];
+
+    // 1. Both distinct schemes preserved, newer edit overwrites older edit
+    const merged1 = mergeArchives(local, remote);
+    expect(merged1.customSchemes).toHaveLength(2);
+    expect(merged1.customSchemes?.find((s) => s.id === 'custom_alpha')?.name).toBe('新版Alpha');
+    expect(merged1.customSchemes?.find((s) => s.id === 'custom_beta')?.name).toBe('Beta方案');
+
+    // 2. Cross-device deletion tombstone removes schemeB and stays idempotent
+    const localDeleted = createDefaultArchive();
+    localDeleted.customSchemes = [schemeANewer];
+    localDeleted.deletedCustomSchemeIds = { custom_beta: 2500 };
+
+    const merged2 = mergeArchives(localDeleted, merged1);
+    expect(merged2.customSchemes?.map((s) => s.id)).toEqual(['custom_alpha']);
+    expect(merged2.deletedCustomSchemeIds?.custom_beta).toBe(2500);
+
+    // 3. Re-creating schemeB with newer updatedAt clears tombstone
+    const recreatedB: CustomShuangpinScheme = {
+      ...schemeB,
+      name: '复活Beta',
+      updatedAt: 3000
+    };
+    const localRecreated = createDefaultArchive();
+    localRecreated.customSchemes = [recreatedB];
+    const merged3 = mergeArchives(localRecreated, merged2);
+    expect(merged3.customSchemes?.find((s) => s.id === 'custom_beta')?.name).toBe('复活Beta');
+    expect(merged3.deletedCustomSchemeIds?.custom_beta).toBeUndefined();
+  });
+
   it('supports custom and all schemes in weekly board API & clinicalService', async () => {
     expect(toDbScheme('custom_demo_shuangpin')).toBe('custom');
     expect(sanitizeBoardSchemeName('<b>首右双排123456789</b>')).toBe('首右双排123456');

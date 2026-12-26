@@ -12,6 +12,7 @@ export interface CustomShuangpinScheme {
   id: string;
   name: string;
   author?: string;
+  updatedAt?: number;
   initials: {
     zh: string;
     ch: string;
@@ -496,11 +497,17 @@ export function validateCustomSchemeJson(
       ? sanitizeSchemeDisplayName(obj.author)
       : undefined;
 
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
+      ? obj.updatedAt
+      : undefined;
+
   const scheme: CustomShuangpinScheme = {
     version: 1,
     id: normalizedId,
     name: cleanName,
     ...(cleanAuthor ? { author: cleanAuthor } : {}),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
     initials: normalizedInitials,
     finals: normalizedFinals,
     zeroInitial: {
@@ -633,21 +640,34 @@ export function upsertCustomScheme(
   const normalizedId = scheme.id.startsWith('custom_')
     ? (scheme.id as CustomSchemeId)
     : normalizeCustomSchemeId(scheme.id, scheme.name);
+  const now = Date.now();
 
   if (existingIds.has(normalizedId)) {
     if (strategy === 'rename') {
       const nextId = generateUniqueCustomId(normalizedId, existingIds);
-      const saved: CustomShuangpinScheme = { ...scheme, id: nextId };
+      const saved: CustomShuangpinScheme = {
+        ...scheme,
+        id: nextId,
+        updatedAt: now
+      };
       return { nextList: [...list, saved], saved };
     }
-    const saved: CustomShuangpinScheme = { ...scheme, id: normalizedId };
+    const saved: CustomShuangpinScheme = {
+      ...scheme,
+      id: normalizedId,
+      updatedAt: now
+    };
     return {
       nextList: list.map((item) => (item.id === normalizedId ? saved : item)),
       saved
     };
   }
 
-  const saved: CustomShuangpinScheme = { ...scheme, id: normalizedId };
+  const saved: CustomShuangpinScheme = {
+    ...scheme,
+    id: normalizedId,
+    updatedAt: now
+  };
   return { nextList: [...list, saved], saved };
 }
 

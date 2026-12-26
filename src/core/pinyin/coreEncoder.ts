@@ -1,3 +1,4 @@
+import { encodeZeroInitial } from '../schemes/customSchemes';
 import type { ShuangpinScheme } from '../schemes/types';
 import { splitSyllable } from './syllable';
 
@@ -36,7 +37,13 @@ export interface PunctToken {
 
 export type TypingToken = HanToken | PunctToken;
 
-const VALID_CODE_RE = /^[a-z][a-z;]$/;
+const VALID_CODE_26_RE = /^[a-z]{2}$/;
+const VALID_CODE_27_RE = /^[a-z;]{2}$/;
+
+function isValidEncodedCode(code: string, usesSemicolon: boolean): boolean {
+  if (!usesSemicolon) return VALID_CODE_26_RE.test(code);
+  return VALID_CODE_27_RE.test(code);
+}
 
 export function encodeSyllable(
   rawPinyin: string,
@@ -49,7 +56,12 @@ export function encodeSyllable(
 
   if (!initial) {
     let code = '';
-    if (scheme.zeroInitialMode === 'fixed_o') {
+    if (scheme.customZeroInitial) {
+      code = encodeZeroInitial(full, {
+        finals: scheme.finals,
+        zeroInitial: scheme.customZeroInitial
+      });
+    } else if (scheme.zeroInitialMode === 'fixed_o') {
       const fKey = scheme.finals[full];
       if (!fKey) return null;
       code = 'o' + fKey;
@@ -64,8 +76,7 @@ export function encodeSyllable(
         code = full[0] + fKey;
       }
     }
-    if (!VALID_CODE_RE.test(code)) return null;
-    if (!scheme.usesSemicolon && code.includes(';')) return null;
+    if (!isValidEncodedCode(code, scheme.usesSemicolon)) return null;
     return { code, initial: '', final, full };
   }
 
@@ -74,8 +85,7 @@ export function encodeSyllable(
   if (!iKey || !fKey) return null;
 
   const code = iKey + fKey;
-  if (!VALID_CODE_RE.test(code)) return null;
-  if (!scheme.usesSemicolon && code.includes(';')) return null;
+  if (!isValidEncodedCode(code, scheme.usesSemicolon)) return null;
 
   return { code, initial, final, full };
 }

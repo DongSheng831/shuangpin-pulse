@@ -6,6 +6,7 @@ import {
   type DiagDimensionItem,
   type ParsedExampleChip
 } from '../core/diagnosis/reportModel';
+import type { RoundReportSnapshot } from '../core/export/roundReportSnapshot';
 import type { UserArchive } from '../core/memory/types';
 import type { ShuangpinScheme } from '../core/schemes/types';
 import { CloudBackupNudge } from './CloudBackupNudge';
@@ -15,6 +16,7 @@ interface ProfileModalProps {
   open: boolean;
   archive: UserArchive;
   scheme: ShuangpinScheme;
+  snapshot: RoundReportSnapshot;
   isSignedIn: boolean;
   onClose: () => void;
   onJumpCamp: (cat: CampCategory) => void;
@@ -39,6 +41,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   open,
   archive,
   scheme,
+  snapshot,
   isSignedIn,
   onClose,
   onJumpCamp,
@@ -74,6 +77,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   if (!open) return null;
 
   const model = buildDiagnosisReportModel(archive, scheme);
+  const { checkup } = snapshot;
   const isFamiliesOpen =
     familiesExpanded !== null
       ? familiesExpanded
@@ -203,7 +207,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* 第一层：首屏一眼看懂（1 句结论 + Top 2 核心病根 + 1 个主行动按钮） */}
           <section className="diag-hero-card" aria-label="核心诊断摘要">
+            <div className="profile-checkup-strip tabular-nums">
+              <span>{checkup.scopeLabel}</span>
+              <span>均速 {checkup.wpm} 字/分</span>
+              <span>准确率 {checkup.accuracy}%</span>
+              <span>
+                错字 {checkup.errorCount} 次 / {checkup.rounds} 轮
+              </span>
+            </div>
+
             <p className="diag-verdict-text">{model.verdict}</p>
+
+            <div className="checkup-prescription-line">
+              <span className="checkup-prescription-label">主治处方</span>
+              <span>{checkup.primaryPrescription}</span>
+            </div>
 
             {model.totalErrors > 0 && (
               <>
@@ -477,7 +495,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
           <div className="modal-foot-right">
             <button type="button" className="btn-mag" onClick={onExportImage}>
-              导出体检长图
+              导出分享海报
             </button>
             <button type="button" className="btn-mag primary" onClick={onGoAi}>
               ✨ 靶向特训

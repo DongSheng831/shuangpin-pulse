@@ -4,11 +4,11 @@ import { SOGOU_SCHEME } from './data/sogou';
 import { XIAOHE_SCHEME } from './data/xiaohe';
 import { ZRM_SCHEME } from './data/zrm';
 import { getSchemeSlug, resolveSchemeParam, SCHEME_ORDER, SCHEME_SLUGS } from './meta';
-import type { SchemeId, ShuangpinScheme } from './types';
+import type { BuiltInSchemeId, ShuangpinScheme } from './types';
 
 export { getSchemeSlug, resolveSchemeParam, SCHEME_ORDER, SCHEME_SLUGS };
 
-export const SCHEME_REGISTRY: Record<SchemeId, ShuangpinScheme> = {
+export const SCHEME_REGISTRY: Record<BuiltInSchemeId, ShuangpinScheme> = {
   zrm: ZRM_SCHEME,
   xiaohe: XIAOHE_SCHEME,
   ms: MS_SCHEME,
@@ -18,7 +18,7 @@ export const SCHEME_REGISTRY: Record<SchemeId, ShuangpinScheme> = {
 
 export function getScheme(id: string | null | undefined): ShuangpinScheme {
   if (id && id in SCHEME_REGISTRY) {
-    return SCHEME_REGISTRY[id as SchemeId];
+    return SCHEME_REGISTRY[id as BuiltInSchemeId];
   }
   return SCHEME_REGISTRY.zrm;
 }

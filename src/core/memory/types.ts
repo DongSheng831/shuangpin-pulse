@@ -47,8 +47,8 @@ export interface UserArchive {
   schemaVersion: 2;
   updatedAt: number;
   phoneticDiagStats: Record<PhoneticDimKey, DiagBucket>;
-  motorDiagStatsByScheme: Record<SchemeId, Record<MotorDimKey, DiagBucket>>;
-  keyStatsByScheme: Record<SchemeId, Record<string, KeyStat>>;
+  motorDiagStatsByScheme: Record<string, Record<MotorDimKey, DiagBucket>>;
+  keyStatsByScheme: Record<string, Record<string, KeyStat>>;
   charMemory: Record<string, CharMemoryEntry>;
   sessionLogs: SessionLogEntry[];
   dailyHistory: Record<string, DailyRecord>;

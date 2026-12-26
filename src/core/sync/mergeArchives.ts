@@ -13,8 +13,7 @@ import type {
   SessionLogEntry,
   UserArchive
 } from '../memory/types';
-import { SCHEME_ORDER } from '../schemes/registry';
-import type { SchemeId } from '../schemes/types';
+import { isBuiltInSchemeId, isCustomSchemeId, SCHEME_ORDER } from '../schemes/meta';
 
 function mergeBucket(a?: DiagBucket, b?: DiagBucket): DiagBucket {
   const count = Math.max(a?.count || 0, b?.count || 0);
@@ -157,11 +156,20 @@ export function mergeArchives(
     );
   }
 
-  // 4. Per-scheme motor diagnostics & keyStats
-  const motorDiagStatsByScheme = {} as Record<SchemeId, Record<MotorDimKey, DiagBucket>>;
-  const keyStatsByScheme = {} as Record<SchemeId, Record<string, KeyStat>>;
+  // 4. Per-scheme motor diagnostics & keyStats (preserving built-in + custom_* schemes)
+  const motorDiagStatsByScheme: Record<string, Record<MotorDimKey, DiagBucket>> = {};
+  const keyStatsByScheme: Record<string, Record<string, KeyStat>> = {};
 
-  for (const id of SCHEME_ORDER) {
+  const allSchemeIds = new Set<string>([
+    ...SCHEME_ORDER,
+    ...Object.keys(local.motorDiagStatsByScheme),
+    ...Object.keys(remote.motorDiagStatsByScheme),
+    ...Object.keys(local.keyStatsByScheme),
+    ...Object.keys(remote.keyStatsByScheme)
+  ]);
+
+  for (const id of allSchemeIds) {
+    if (!isBuiltInSchemeId(id) && !isCustomSchemeId(id)) continue;
     const motor = createEmptyMotorStats();
     for (const dim of Object.keys(motor) as MotorDimKey[]) {
       motor[dim] = mergeBucket(

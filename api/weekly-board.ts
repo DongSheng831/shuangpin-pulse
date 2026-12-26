@@ -5,12 +5,84 @@ export const config = {
 };
 
 const VALID_DB_SCHEMES = new Set([
+  'all',
   'ziranma',
   'xiaohe',
   'ms',
   'sougou',
-  'abc'
+  'abc',
+  'custom'
 ]);
+
+function sanitizeBoardSchemeName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>"'`&\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  return Array.from(cleaned).slice(0, 10).join('');
+}
+
+interface NormalizedBoardRow {
+  rank_no: number;
+  callsign: string;
+  scheme: string;
+  scheme_name: string | null;
+  schemeName: string | null;
+  week_key: string;
+  wpm: number;
+  accuracy: number;
+  submitted_at: string;
+}
+
+function normalizeAndRankRows(
+  rows: Array<Record<string, unknown>>,
+  isAllBoard: boolean
+): NormalizedBoardRow[] {
+  const mapped: NormalizedBoardRow[] = rows.map((row) => {
+    const cleanName = sanitizeBoardSchemeName(
+      row.custom_scheme_name ?? row.schemeName ?? row.scheme_name
+    );
+    return {
+      rank_no: Number(row.rank_no),
+      callsign: String(row.callsign),
+      scheme: String(row.scheme),
+      scheme_name: cleanName,
+      schemeName: cleanName,
+      week_key: String(row.week_key),
+      wpm: Number(row.wpm),
+      accuracy: Number(row.accuracy),
+      submitted_at: String(row.submitted_at)
+    };
+  });
+
+  if (!isAllBoard) {
+    return mapped.slice(0, 50);
+  }
+
+  // Overall board ('all'): deduplicate by callsign keeping each player's best score
+  const sorted = [...mapped].sort((a, b) => {
+    if (b.wpm !== a.wpm) return b.wpm - a.wpm;
+    if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
+    return a.submitted_at.localeCompare(b.submitted_at);
+  });
+
+  const bestByUser = new Map<string, NormalizedBoardRow>();
+  for (const row of sorted) {
+    if (!bestByUser.has(row.callsign)) {
+      bestByUser.set(row.callsign, row);
+    }
+  }
+
+  return Array.from(bestByUser.values())
+    .slice(0, 50)
+    .map((row, idx) => ({
+      ...row,
+      rank_no: idx + 1
+    }));
+}
 
 function jsonResp(
   status: number,
@@ -70,13 +142,29 @@ export async function handleWeeklyBoardRequest(
     : null;
 
   try {
-    const queryUrl =
-      `${supabaseUrl}/rest/v1/v_weekly_steadiness_board` +
-      `?select=rank_no,callsign,scheme,week_key,wpm,accuracy,submitted_at` +
-      `&scheme=eq.${encodeURIComponent(scheme)}` +
-      `&week_key=eq.${encodeURIComponent(week)}` +
-      `&order=rank_no.asc` +
-      `&limit=50`;
+    const isAllBoard = scheme === 'all';
+    const buildQueryUrl = (includeCustomName: boolean) => {
+      const selectCols = includeCustomName
+        ? 'rank_no,callsign,scheme,custom_scheme_name,week_key,wpm,accuracy,submitted_at'
+        : 'rank_no,callsign,scheme,week_key,wpm,accuracy,submitted_at';
+      if (isAllBoard) {
+        return (
+          `${supabaseUrl}/rest/v1/v_weekly_steadiness_board` +
+          `?select=${selectCols}` +
+          `&week_key=eq.${encodeURIComponent(week)}` +
+          `&order=wpm.desc,accuracy.desc,submitted_at.asc` +
+          `&limit=150`
+        );
+      }
+      return (
+        `${supabaseUrl}/rest/v1/v_weekly_steadiness_board` +
+        `?select=${selectCols}` +
+        `&scheme=eq.${encodeURIComponent(scheme)}` +
+        `&week_key=eq.${encodeURIComponent(week)}` +
+        `&order=rank_no.asc` +
+        `&limit=50`
+      );
+    };
 
     const headers: Record<string, string> = {
       apikey: supabaseAnonKey
@@ -85,11 +173,19 @@ export async function handleWeeklyBoardRequest(
       headers.Authorization = `Bearer ${supabaseAnonKey}`;
     }
 
-    const resp = await fetchImpl(queryUrl, {
+    let resp = await fetchImpl(buildQueryUrl(true), {
       method: 'GET',
       signal: controller?.signal,
       headers
     });
+
+    if (resp.status === 400) {
+      resp = await fetchImpl(buildQueryUrl(false), {
+        method: 'GET',
+        signal: controller?.signal,
+        headers
+      });
+    }
 
     if (!resp.ok) {
       return jsonResp(
@@ -101,15 +197,7 @@ export async function handleWeeklyBoardRequest(
 
     const rows = (await resp.json()) as Array<Record<string, unknown>>;
     const entries = Array.isArray(rows)
-      ? rows.map((row) => ({
-          rank_no: Number(row.rank_no),
-          callsign: String(row.callsign),
-          scheme: String(row.scheme),
-          week_key: String(row.week_key),
-          wpm: Number(row.wpm),
-          accuracy: Number(row.accuracy),
-          submitted_at: String(row.submitted_at)
-        }))
+      ? normalizeAndRankRows(rows, isAllBoard)
       : [];
 
     return jsonResp(

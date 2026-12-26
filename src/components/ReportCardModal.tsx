@@ -1,59 +1,81 @@
 import React, { useRef, useState } from 'react';
 import { toBlob, toPng } from 'html-to-image';
-import type { PosterTheme } from '../core/export/diagnosticPersona';
-import { getTodayStr } from '../core/memory/db';
-import type { UserArchive } from '../core/memory/types';
-import type { ShuangpinScheme } from '../core/schemes/types';
-import { ReportPosterCard } from './ReportPosterCard';
+import type { CheckupSnapshot } from '../core/export/checkupSnapshot';
 import { ModalCloseButton } from './ModalCloseButton';
+import { ReportPosterCard } from './ReportPosterCard';
 
 interface ReportCardModalProps {
   open: boolean;
-  archive: UserArchive;
-  scheme: ShuangpinScheme;
+  snapshot: CheckupSnapshot;
+  canSwitchScope?: boolean;
+  onChangeScope?: (scope: 'round' | 'archive') => void;
   onClose: () => void;
   onToast: (msg: string) => void;
 }
 
-const EXPORT_OPTIONS = {
-  pixelRatio: 2,
-  width: 540,
-  height: 810,
-  cacheBust: true
-};
+const POSTER_LOGICAL_WIDTH = 540;
+const POSTER_LOGICAL_HEIGHT = 960;
+const POSTER_PIXEL_RATIO = 2;
+
+async function waitForPosterRenderReady(): Promise<void> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness rejection
+    }
+  }
+  await new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  });
+}
 
 export const ReportCardModal: React.FC<ReportCardModalProps> = ({
   open,
-  archive,
-  scheme,
+  snapshot,
+  canSwitchScope = false,
+  onChangeScope,
   onClose,
   onToast
 }) => {
-  const [posterTheme, setPosterTheme] = useState<PosterTheme>('orange');
   const [exporting, setExporting] = useState(false);
-  const posterRef = useRef<HTMLDivElement | null>(null);
+  const exportRef = useRef<HTMLDivElement | null>(null);
 
   if (!open) return null;
 
+  const getExportOptions = () => ({
+    pixelRatio: POSTER_PIXEL_RATIO,
+    width: POSTER_LOGICAL_WIDTH,
+    height: POSTER_LOGICAL_HEIGHT,
+    backgroundColor: '#FFFDF7',
+    cacheBust: true
+  });
+
   const handleDownload = async () => {
-    if (!posterRef.current || exporting) return;
+    if (!exportRef.current || exporting) return;
     setExporting(true);
     try {
-      const dataUrl = await toPng(posterRef.current, EXPORT_OPTIONS);
+      await waitForPosterRenderReady();
+      const opts = getExportOptions();
+      const dataUrl = await toPng(exportRef.current, opts);
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `shuangpin-pulse-poster-${scheme.id}-${posterTheme}-${getTodayStr()}.png`;
+      a.download = `shuangpin-pulse-${snapshot.scope}-${snapshot.schemeId}-${snapshot.dateStr.replace(/\./g, '')}.png`;
       a.click();
-      onToast('高清 2:3 潮刊体检海报已保存 (1080×1620)');
+      onToast(
+        `高清 9:16 分享海报已保存 (${POSTER_LOGICAL_WIDTH * POSTER_PIXEL_RATIO}×${POSTER_LOGICAL_HEIGHT * POSTER_PIXEL_RATIO})`
+      );
     } catch {
-      onToast('生成图片失败，请重试');
+      onToast('生成海报失败，请重试');
     } finally {
       setExporting(false);
     }
   };
 
   const handleCopyImage = async () => {
-    if (!posterRef.current || exporting) return;
+    if (!exportRef.current || exporting) return;
     if (
       typeof navigator === 'undefined' ||
       !navigator.clipboard?.write ||
@@ -65,12 +87,14 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
 
     setExporting(true);
     try {
-      const blob = await toBlob(posterRef.current, EXPORT_OPTIONS);
+      await waitForPosterRenderReady();
+      const opts = getExportOptions();
+      const blob = await toBlob(exportRef.current, opts);
       if (!blob) throw new Error('生成图片失败');
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob })
       ]);
-      onToast('潮刊体检海报已复制到剪贴板，可直接粘贴分享！');
+      onToast('双拼诊所分享海报已复制到剪贴板！');
     } catch {
       onToast('复制图片被浏览器限制，请点击「保存高清 PNG」');
     } finally {
@@ -83,46 +107,55 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="双拼体检潮刊海报预览"
+      aria-label="双拼诊所分享海报预览"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel" style={{ maxWidth: 640 }}>
+      <div className="modal-panel clinic-poster-modal">
         <div className="modal-head">
-          <div className="modal-title">双拼体检刊 · 2:3 潮刊海报预览</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="poster-theme-switch" role="group" aria-label="海报配色切换">
-              <button
-                type="button"
-                className={`poster-theme-opt ${posterTheme === 'orange' ? 'active' : ''}`}
-                onClick={() => setPosterTheme('orange')}
-              >
-                元气橘刊
-              </button>
-              <button
-                type="button"
-                className={`poster-theme-opt ${posterTheme === 'ink' ? 'active' : ''}`}
-                onClick={() => setPosterTheme('ink')}
-              >
-                朱墨潮刊
-              </button>
-            </div>
+          <div className="modal-title-group">
+            <div className="modal-title">双拼诊所 · 9:16 分享海报</div>
+            <span className="session-meta-sub tabular-nums">
+              1080×1920 高清导出 · 与{snapshot.scope === 'round' ? '本轮体检' : '累计档案'}数据实时同步
+            </span>
+          </div>
+          <div className="clinic-poster-head-actions">
+            {canSwitchScope && onChangeScope && (
+              <div className="clinic-scope-switch" role="group" aria-label="切换数据视图">
+                <button
+                  type="button"
+                  className={`clinic-scope-btn ${snapshot.scope === 'round' ? 'active' : ''}`}
+                  onClick={() => onChangeScope('round')}
+                >
+                  本轮练习
+                </button>
+                <button
+                  type="button"
+                  className={`clinic-scope-btn ${snapshot.scope === 'archive' ? 'active' : ''}`}
+                  onClick={() => onChangeScope('archive')}
+                >
+                  累计档案
+                </button>
+              </div>
+            )}
             <ModalCloseButton onClick={onClose} />
           </div>
         </div>
 
         <div className="modal-body" style={{ padding: 0 }}>
-          <div className="poster-stage-scroll">
-            <div className="pop-preview-scale">
-              <ReportPosterCard
-                ref={posterRef}
-                archive={archive}
-                scheme={scheme}
-                posterTheme={posterTheme}
-              />
+          <div className="clinic-poster-stage">
+            <div className="clinic-poster-preview-frame">
+              <div className="clinic-poster-preview-scale">
+                <ReportPosterCard snapshot={snapshot} />
+              </div>
             </div>
           </div>
+        </div>
+
+        {/* 屏幕外固定 540×960 原始尺寸节点，保障字体与 2× PNG 导出清晰度 */}
+        <div className="clinic-poster-offscreen" aria-hidden="true">
+          <ReportPosterCard ref={exportRef} snapshot={snapshot} />
         </div>
 
         <div className="modal-foot">

@@ -1,17 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BOARD_MIN_ACCURACY,
   fetchWeeklySteadinessBoard,
   formatIssueLabel,
+  getBoardSchemeBadgeLabel,
   getCurrentShanghaiWeekKey,
   updateShowOnBoard,
   upsertLeaderboardCallsign,
   validateCallsign,
   type LeaderboardProfile,
-  type WeeklyBoardEntry
+  type WeeklyBoardEntry,
+  type WeeklyBoardTabId
 } from '../core/leaderboard/clinicalService';
 import { listSchemes } from '../core/schemes/registry';
-import type { SchemeId } from '../core/schemes/types';
+import type { BuiltInSchemeId, SchemeId } from '../core/schemes/types';
 import { ModalCloseButton } from './ModalCloseButton';
 
 interface WeeklyBoardDrawerProps {
@@ -56,31 +58,47 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
   refreshNonce = 0
 }) => {
   const schemes = listSchemes();
-  const [selectedSchemeId, setSelectedSchemeId] = useState<SchemeId>(currentSchemeId);
+  const defaultSecondaryScheme: BuiltInSchemeId = schemes.some(
+    (s) => s.id === currentSchemeId
+  )
+    ? (currentSchemeId as BuiltInSchemeId)
+    : (schemes[0]?.id as BuiltInSchemeId) || 'zrm';
+
+  const [primaryTab, setPrimaryTab] = useState<'all' | 'by_scheme'>('all');
+  const [secondaryScheme, setSecondaryScheme] = useState<BuiltInSchemeId>(
+    defaultSecondaryScheme
+  );
   const [entries, setEntries] = useState<WeeklyBoardEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [callsignInput, setCallsignInput] = useState('');
   const [savingCallsign, setSavingCallsign] = useState(false);
+  const requestSeqRef = useRef(0);
+
+  const activeBoardTab: WeeklyBoardTabId =
+    primaryTab === 'all' ? 'all' : secondaryScheme;
 
   const weekKey = getCurrentShanghaiWeekKey();
-  const issueLabel = formatIssueLabel(weekKey, selectedSchemeId);
+  const issueLabel = formatIssueLabel(weekKey, activeBoardTab);
 
   useEffect(() => {
     if (open) {
-      setSelectedSchemeId(currentSchemeId);
+      setPrimaryTab('all');
+      setSecondaryScheme(defaultSecondaryScheme);
     }
-  }, [open, currentSchemeId]);
+  }, [open, defaultSecondaryScheme]);
 
   const loadBoard = useCallback(
     async (forceRefresh = false) => {
       if (!open) return;
+      const seq = ++requestSeqRef.current;
       setLoading(true);
       setLoadError(null);
-      const res = await fetchWeeklySteadinessBoard(selectedSchemeId, weekKey, {
+      const res = await fetchWeeklySteadinessBoard(activeBoardTab, weekKey, {
         forceRefresh
       });
+      if (seq !== requestSeqRef.current) return;
       setLoading(false);
       if (!res.configured) {
         setEntries([]);
@@ -94,11 +112,14 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
       }
       setEntries(res.entries);
     },
-    [open, selectedSchemeId, weekKey]
+    [open, activeBoardTab, weekKey]
   );
 
   useEffect(() => {
     void loadBoard(refreshNonce > 0);
+    return () => {
+      requestSeqRef.current += 1;
+    };
   }, [loadBoard, refreshNonce]);
 
   if (!open) return null;
@@ -134,7 +155,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
     const res = await upsertLeaderboardCallsign({
       userId,
       callsign: check.value,
-      schemeId: selectedSchemeId,
+      schemeId: activeBoardTab === 'all' ? currentSchemeId : activeBoardTab,
       showOnBoard: true
     });
     setSavingCallsign(false);
@@ -173,7 +194,7 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
               className="btn-mag"
               style={{ height: 30, padding: '0 10px', fontSize: 12 }}
               disabled={loading}
-              onClick={() => void loadBoard()}
+              onClick={() => void loadBoard(true)}
             >
               {loading ? '刷新中' : '刷新'}
             </button>
@@ -181,27 +202,100 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
           </div>
         </div>
 
-        <div className="board-scheme-tabs" role="tablist" aria-label="按双拼方案筛选">
-          {schemes.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={selectedSchemeId === s.id}
-              className={`board-scheme-tab ${selectedSchemeId === s.id ? 'active' : ''}`}
-              onClick={() => {
-                if (s.id !== selectedSchemeId) {
-                  setEntries([]);
-                  setLoadError(null);
-                  setLoading(true);
-                  setSelectedSchemeId(s.id);
-                }
-              }}
-            >
-              {s.shortName}
-            </button>
-          ))}
+        <div className="board-scheme-tabs" role="tablist" aria-label="榜单范围切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === 'all'}
+            className={`board-scheme-tab ${primaryTab === 'all' ? 'active' : ''}`}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+            onClick={() => {
+              if (primaryTab !== 'all') {
+                setEntries([]);
+                setLoadError(null);
+                setLoading(true);
+                setPrimaryTab('all');
+              }
+            }}
+          >
+            总榜
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primaryTab === 'by_scheme'}
+            className={`board-scheme-tab ${primaryTab === 'by_scheme' ? 'active' : ''}`}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+            onClick={() => {
+              if (primaryTab !== 'by_scheme') {
+                setEntries([]);
+                setLoadError(null);
+                setLoading(true);
+                setPrimaryTab('by_scheme');
+              }
+            }}
+          >
+            分方案
+          </button>
         </div>
+
+        {primaryTab === 'by_scheme' && (
+          <div
+            role="tablist"
+            aria-label="按双拼方案筛选"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 18px',
+              borderBottom: '1px solid var(--border)',
+              background: 'var(--surface-muted)',
+              overflowX: 'auto',
+              flexWrap: 'nowrap',
+              scrollbarWidth: 'none'
+            }}
+          >
+            {schemes.map((s) => {
+              const isSelected = secondaryScheme === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    if (s.id !== secondaryScheme) {
+                      setEntries([]);
+                      setLoadError(null);
+                      setLoading(true);
+                      setSecondaryScheme(s.id as BuiltInSchemeId);
+                    }
+                  }}
+                  style={{
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    height: 28,
+                    padding: '0 12px',
+                    borderRadius: 999,
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? 600 : 500,
+                    border: isSelected
+                      ? '1px solid var(--accent)'
+                      : '1px solid var(--border)',
+                    background: isSelected
+                      ? 'color-mix(in srgb, var(--accent) 12%, var(--surface))'
+                      : 'var(--surface)',
+                    color: isSelected ? 'var(--accent)' : 'var(--text-muted)',
+                    cursor: 'pointer',
+                    transition: 'background 0.15s ease, color 0.15s ease, border-color 0.15s ease'
+                  }}
+                >
+                  {s.shortName}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="board-privacy-bar">
           {isSignedIn && userId ? (
@@ -273,7 +367,11 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
             <div className="board-empty">{loadError}</div>
           ) : entries.length === 0 ? (
             <div className="board-empty">
-              <div>本周该方案暂无入榜记录</div>
+              <div>
+                {primaryTab === 'all'
+                  ? '本周暂无入榜记录'
+                  : '本周该方案暂无入榜记录'}
+              </div>
               <div className="board-empty-sub">
                 完成 60 秒压测且准确率 ≥ {BOARD_MIN_ACCURACY.toFixed(2)}% 即可入榜
               </div>
@@ -303,6 +401,12 @@ export const WeeklyBoardDrawer: React.FC<WeeklyBoardDrawerProps> = ({
                         </td>
                         <td className="callsign-col">
                           <span>{row.callsign}</span>
+                          <span className="board-scheme-badge">
+                            {getBoardSchemeBadgeLabel(
+                              row.scheme,
+                              row.scheme_name ?? row.schemeName
+                            )}
+                          </span>
                           {isMe && <span className="me-mark">ME</span>}
                         </td>
                         <td className="num-col">{row.wpm.toFixed(1)}</td>

@@ -33,10 +33,15 @@ import {
 } from './core/audio/keySound';
 import { setEdgeTtsDegradeListener, teacherAudio } from './core/audio/speechEngine';
 import {
+  CAMP_META,
   getArticleTopicLabel,
   type ArticleItem,
   type CampCategory
 } from './core/corpus/meta';
+import {
+  buildArchiveReportSnapshot,
+  buildRoundReportSnapshot
+} from './core/export/roundReportSnapshot';
 import { buildClinicalPassage } from './core/corpus/clinicalPassage';
 import { MIXED_ARTICLES } from './core/corpus/mixedCorpus';
 import {
@@ -81,12 +86,24 @@ import type { SessionLogEntry, UserArchive } from './core/memory/types';
 import type { TypingToken } from './core/pinyin/encoder';
 import { createPlaceholderTokens } from './core/pinyin/placeholder';
 import {
+  customSchemeToRuntime,
+  deleteCustomScheme,
+  exportCustomSchemeJson,
+  loadCustomSchemes,
+  saveCustomSchemes,
+  type CustomShuangpinScheme
+} from './core/schemes/customSchemes';
+import {
   getCachedScheme,
   loadSchemeById,
   preloadOtherSchemes,
   ZRM_SCHEME
 } from './core/schemes/loader';
-import { getSchemeMeta, resolveSchemeParam } from './core/schemes/meta';
+import {
+  getSchemeMeta,
+  isCustomSchemeId,
+  resolveSchemeParam
+} from './core/schemes/meta';
 import type { SchemeId, ShuangpinScheme } from './core/schemes/types';
 import {
   hasStoredSupabaseSession,
@@ -117,6 +134,11 @@ const ClinicalResultModal = lazyWithRetry(() =>
 );
 const ContactModal = lazyWithRetry(() =>
   import('./components/ContactModal').then((m) => ({ default: m.ContactModal }))
+);
+const CustomSchemeModal = lazyWithRetry(() =>
+  import('./components/CustomSchemeModal').then((m) => ({
+    default: m.CustomSchemeModal
+  }))
 );
 const DonateModal = lazyWithRetry(() =>
   import('./components/DonateModal').then((m) => ({ default: m.DonateModal }))
@@ -286,6 +308,18 @@ export default function App() {
   const [loadedSchemes, setLoadedSchemes] = useState<
     Partial<Record<SchemeId, ShuangpinScheme>>
   >(() => ({ zrm: ZRM_SCHEME }));
+  const [customSchemes, setCustomSchemes] = useState<CustomShuangpinScheme[]>(() =>
+    loadCustomSchemes()
+  );
+  const [customSchemeModalOpen, setCustomSchemeModalOpen] = useState(false);
+
+  const customRuntimeSchemes = useMemo(() => {
+    const map: Record<string, ShuangpinScheme> = {};
+    for (const cs of customSchemes) {
+      map[cs.id] = customSchemeToRuntime(cs);
+    }
+    return map;
+  }, [customSchemes]);
   const [pinyinReady, setPinyinReady] = useState(false);
   const parseTextToTokensRef = useRef<
     ((text: string, scheme: ShuangpinScheme) => TypingToken[]) | null
@@ -297,6 +331,12 @@ export default function App() {
   const cloudAuthUnsubRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    if (isCustomSchemeId(prefs.schemeId)) {
+      if (!customRuntimeSchemes[prefs.schemeId]) {
+        setPrefs((p) => ({ ...p, schemeId: 'zrm' }));
+      }
+      return;
+    }
     if (loadedSchemes[prefs.schemeId]) return;
     let active = true;
     void importWithRecovery(() => loadSchemeById(prefs.schemeId))
@@ -312,9 +352,13 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [loadedSchemes, prefs.schemeId]);
+  }, [customRuntimeSchemes, loadedSchemes, prefs.schemeId]);
 
   const scheme = useMemo<ShuangpinScheme>(() => {
+    if (isCustomSchemeId(prefs.schemeId)) {
+      const customRuntime = customRuntimeSchemes[prefs.schemeId];
+      if (customRuntime) return customRuntime;
+    }
     const cached = loadedSchemes[prefs.schemeId] || getCachedScheme(prefs.schemeId);
     if (cached) return cached;
     const meta = getSchemeMeta(prefs.schemeId);
@@ -326,7 +370,7 @@ export default function App() {
       englishName: meta.englishName,
       usesSemicolon: meta.usesSemicolon
     };
-  }, [loadedSchemes, prefs.schemeId]);
+  }, [customRuntimeSchemes, loadedSchemes, prefs.schemeId]);
 
   useEffect(() => {
     let active = true;
@@ -418,6 +462,7 @@ export default function App() {
   const [syncLoginContext, setSyncLoginContext] = useState<LoginContext>('default');
   const [syncClaimContext, setSyncClaimContext] = useState<LoginClaimContext | null>(null);
   const [posterOpen, setPosterOpen] = useState(false);
+  const [posterSource, setPosterSource] = useState<'round' | 'archive'>('round');
   const [donateOpen, setDonateOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
 
@@ -435,7 +480,8 @@ export default function App() {
     syncOpen ||
     posterOpen ||
     donateOpen ||
-    contactOpen;
+    contactOpen ||
+    customSchemeModalOpen;
 
   const [sessionMetrics, setSessionMetrics] = useState<{
     correct: number;
@@ -444,14 +490,19 @@ export default function App() {
     wrongChars: string[];
     wpm: number;
     acc: number;
+    elapsedMs: number;
+    finishedAt: number;
   }>({
     correct: 0,
     wrong: 0,
     chars: [],
     wrongChars: [],
     wpm: 0,
-    acc: 100
+    acc: 100,
+    elapsedMs: 0,
+    finishedAt: 0
   });
+  const [sessionErrorSamples, setSessionErrorSamples] = useState<SessionErrorSample[]>([]);
 
   const sessionStartRef = useRef<number>(0);
   const wordStartRef = useRef<number>(performance.now());
@@ -748,6 +799,7 @@ export default function App() {
       firstKeyTsRef.current = 0;
       pendingStartLatencyRef.current = 0;
       sessionErrorSamplesRef.current = [];
+      setSessionErrorSamples([]);
       setMentorTelemetry(null);
       setMentorDiagnosis(null);
       setMentorLoading(false);
@@ -757,7 +809,9 @@ export default function App() {
         chars: [],
         wrongChars: [],
         wpm: 0,
-        acc: 100
+        acc: 100,
+        elapsedMs: 0,
+        finishedAt: 0
       });
       resetClinicalTracking();
     },
@@ -859,6 +913,15 @@ export default function App() {
     (id: SchemeId) => {
       setPrefs((p) => ({ ...p, schemeId: id, hasSelectedScheme: true }));
       setShowOnboarding(false);
+      if (isCustomSchemeId(id)) {
+        const customRuntime = customRuntimeSchemes[id];
+        if (customRuntime) {
+          const nextTokens = tokenizeText(currentArticle.text, customRuntime);
+          resetTypingState(nextTokens);
+          showToast(`已切换至自定义方案「${customRuntime.name}」`);
+        }
+        return;
+      }
       void importWithRecovery(() => loadSchemeById(id))
         .then((nextScheme) => {
           setLoadedSchemes((prev) =>
@@ -872,7 +935,60 @@ export default function App() {
           showToast('切换方案失败，请刷新页面重试');
         });
     },
+    [currentArticle.text, customRuntimeSchemes, resetTypingState, showToast, tokenizeText]
+  );
+
+  const handleSaveCustomScheme = useCallback(
+    (saved: CustomShuangpinScheme, nextList: CustomShuangpinScheme[]) => {
+      saveCustomSchemes(nextList);
+      setCustomSchemes(nextList);
+      const nextRuntime = customSchemeToRuntime(saved);
+      setPrefs((p) => ({
+        ...p,
+        schemeId: nextRuntime.id,
+        hasSelectedScheme: true
+      }));
+      setShowOnboarding(false);
+      setCustomSchemeModalOpen(false);
+      const nextTokens = tokenizeText(currentArticle.text, nextRuntime);
+      resetTypingState(nextTokens);
+      showToast(`已保存并启用「${saved.name}」`);
+    },
     [currentArticle.text, resetTypingState, showToast, tokenizeText]
+  );
+
+  const handleDeleteCustomScheme = useCallback(
+    (id: string) => {
+      const nextList = deleteCustomScheme(customSchemes, id);
+      saveCustomSchemes(nextList);
+      setCustomSchemes(nextList);
+      if (prefs.schemeId === id) {
+        setPrefs((p) => ({ ...p, schemeId: 'zrm' }));
+        const nextTokens = tokenizeText(currentArticle.text, ZRM_SCHEME);
+        resetTypingState(nextTokens);
+        showToast('已删除自定义方案，已平滑切回自然码');
+      } else {
+        showToast('已删除自定义方案');
+      }
+    },
+    [currentArticle.text, customSchemes, prefs.schemeId, resetTypingState, showToast, tokenizeText]
+  );
+
+  const handleExportCustomScheme = useCallback(
+    (cs: CustomShuangpinScheme) => {
+      const json = exportCustomSchemeJson(cs);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${cs.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已导出「${cs.name}」配置 JSON`);
+    },
+    [showToast]
   );
 
   const handleRunTargetedTraining = useCallback(async () => {
@@ -993,7 +1109,7 @@ export default function App() {
         if (authState.user) {
           const p = import('./core/leaderboard/clinicalService')
             .then(({ startClinicalSession }) =>
-              startClinicalSession(scheme.id).then((res) => {
+              startClinicalSession(scheme.id, scheme.name).then((res) => {
                 if (res.ok && res.sessionId) {
                   clinicalSessionIdRef.current = res.sessionId;
                   clinicalServerStartedAtRef.current = Date.now();
@@ -1007,7 +1123,7 @@ export default function App() {
           const runSeq = clinicalRunSeqRef.current;
           const p = import('./core/leaderboard/clinicalService')
             .then(({ startGuestClinicalSession }) =>
-              startGuestClinicalSession(scheme.id).then((res) => {
+              startGuestClinicalSession(scheme.id, scheme.name).then((res) => {
                 if (
                   clinicalRunSeqRef.current === runSeq &&
                   res.ok &&
@@ -1078,27 +1194,29 @@ export default function App() {
         const totalTried = nextCorrect + sessionMetrics.wrong;
         const acc =
           totalTried > 0 ? Math.round((nextCorrect / totalTried) * 100) : 100;
-        const mins = Math.max(
-          (performance.now() - sessionStartRef.current) / 60000,
-          0.02
+        const elapsedSessionMs = Math.max(
+          0,
+          Math.round(performance.now() - sessionStartRef.current)
         );
+        const mins = Math.max(elapsedSessionMs / 60000, 0.02);
         const wpm = Math.round(nextChars.length / mins);
+
+        const nextIdx = findNextHanIdx(cursorIdx + 1);
+        const finished = practiceMode === 'practice' && nextIdx >= tokens.length;
 
         setSessionMetrics((prev) => ({
           ...prev,
           correct: nextCorrect,
           chars: nextChars,
           acc,
-          wpm
+          wpm,
+          ...(finished ? { elapsedMs: elapsedSessionMs, finishedAt: now } : {})
         }));
 
         if (practiceMode === 'clinical') {
           clinicalStatsRef.current.correct = nextCorrect;
           clinicalStatsRef.current.charCount = nextChars.length;
         }
-
-        const nextIdx = findNextHanIdx(cursorIdx + 1);
-        const finished = practiceMode === 'practice' && nextIdx >= tokens.length;
 
         setArchive((prev) => {
           const schemeStats = { ...(prev.keyStatsByScheme[scheme.id] || {}) };
@@ -1253,6 +1371,7 @@ export default function App() {
         if (finished) {
           playCompletionChime(prefs.soundMode);
           setIsSessionFinished(true);
+          setSessionErrorSamples([...sessionErrorSamplesRef.current]);
           triggerZen(false);
           setReportOpen(true);
           setMentorTelemetry(null);
@@ -1955,6 +2074,7 @@ export default function App() {
           setPosterOpen(false);
           setDonateOpen(false);
           setContactOpen(false);
+          setCustomSchemeModalOpen(false);
         }
         return;
       }
@@ -2164,6 +2284,58 @@ export default function App() {
     [ensureCloudAuthReady]
   );
 
+  const currentModeLabel = useMemo(() => {
+    if (practiceMode === 'clinical') return '60s 压测';
+    if (coachBanner) return '靶向特训';
+    if (customArticle) return getArticleTopicLabel(currentArticle);
+    return CAMP_META.find((c) => c.id === currentCategory)?.label || '综合摸底';
+  }, [coachBanner, currentArticle, currentCategory, customArticle, practiceMode]);
+
+  const roundSnapshot = useMemo(
+    () =>
+      buildRoundReportSnapshot({
+        scheme,
+        modeLabel: currentModeLabel,
+        articleTitle: currentArticle.title,
+        wpm: sessionMetrics.wpm,
+        acc: sessionMetrics.acc,
+        wrongCount: sessionMetrics.wrong,
+        wrongChars: sessionMetrics.wrongChars,
+        charTimings: sessionMetrics.chars,
+        slowChars,
+        elapsedMs: sessionMetrics.elapsedMs,
+        tokens,
+        errorSamples: sessionErrorSamples,
+        telemetry: mentorTelemetry,
+        mentorDiagnosis,
+        now: sessionMetrics.finishedAt || Date.now()
+      }),
+    [
+      currentArticle.title,
+      currentModeLabel,
+      mentorDiagnosis,
+      mentorTelemetry,
+      scheme,
+      sessionErrorSamples,
+      sessionMetrics,
+      slowChars,
+      tokens
+    ]
+  );
+
+  const archiveSnapshot = useMemo(
+    () => buildArchiveReportSnapshot(archive, scheme),
+    [archive, scheme]
+  );
+
+  const activePosterSnapshot = useMemo(() => {
+    if (!posterOpen) return null;
+    if (posterSource === 'round' && isSessionFinished) {
+      return roundSnapshot.checkup;
+    }
+    return archiveSnapshot.checkup;
+  }, [archiveSnapshot, isSessionFinished, posterOpen, posterSource, roundSnapshot]);
+
   return (
     <div
       className={`magazine-shell ${zenActive ? 'zen-active' : ''} ${
@@ -2172,7 +2344,12 @@ export default function App() {
     >
       <Masthead
         schemeId={prefs.schemeId}
+        activeSchemeName={scheme.name}
+        customSchemes={customSchemes}
         onChangeScheme={handleSelectScheme}
+        onOpenCustomSchemeModal={() => setCustomSchemeModalOpen(true)}
+        onExportCustomScheme={handleExportCustomScheme}
+        onDeleteCustomScheme={handleDeleteCustomScheme}
         currentCategory={currentCategory}
         isClinicalMode={practiceMode === 'clinical'}
         isTargetedMode={practiceMode === 'practice' && Boolean(coachBanner)}
@@ -2200,68 +2377,73 @@ export default function App() {
         onOpenContact={() => setContactOpen(true)}
       />
 
-      <div className="sub-header">
-        <div className="article-meta">
-          {practiceMode === 'practice' && !customArticle && currentCategory === 'mixed' ? (
-            <div ref={catalogAnchorRef} className="article-catalog-anchor">
-              <button
-                type="button"
-                className="article-catalog-trigger"
-                aria-haspopup="dialog"
-                aria-expanded={catalogOpen}
-                onClick={() => setCatalogOpen((prev) => !prev)}
-                title="点击打开综合摸底文章目录"
-              >
-                <span className="article-topic-tag">
-                  {getArticleTopicLabel(currentArticle)}
-                </span>
-                <span className="article-title-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="article-title">{currentArticle.title}</span>
-                <span className="nav-caret" aria-hidden="true">
-                  ▾
-                </span>
-              </button>
-              {catalogOpen && (
-                <Suspense fallback={null}>
-                  <ArticleCatalogPopover
-                    open={catalogOpen}
-                    articles={MIXED_ARTICLES}
-                    currentArticleId={currentArticle.id}
-                    visitedIds={recentMixedIds}
-                    onSelectArticle={handleSelectMixedArticle}
-                    onClose={() => setCatalogOpen(false)}
-                  />
-                </Suspense>
+      {practiceMode === 'clinical' ? (
+        <Suspense fallback={null}>
+          <ClinicalCountdownBanner
+            phase={clinicalPhase}
+            startPerfMs={clinicalStartPerfMs}
+            wpm={sessionMetrics.wpm}
+            acc={sessionMetrics.acc}
+            doneHan={doneHan}
+            title={currentArticle.title}
+            focus={currentArticle.focus}
+            onExitClinical={exitClinicalMode}
+          />
+        </Suspense>
+      ) : (
+        <>
+          <div className="sub-header">
+            <div className="article-meta">
+              {!customArticle && currentCategory === 'mixed' ? (
+                <div ref={catalogAnchorRef} className="article-catalog-anchor">
+                  <button
+                    type="button"
+                    className="article-catalog-trigger"
+                    aria-haspopup="dialog"
+                    aria-expanded={catalogOpen}
+                    onClick={() => setCatalogOpen((prev) => !prev)}
+                    title="点击打开综合摸底文章目录"
+                  >
+                    <span className="article-topic-tag">
+                      {getArticleTopicLabel(currentArticle)}
+                    </span>
+                    <span className="article-title-sep" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="article-title">{currentArticle.title}</span>
+                    <span className="nav-caret" aria-hidden="true">
+                      ▾
+                    </span>
+                  </button>
+                  {catalogOpen && (
+                    <Suspense fallback={null}>
+                      <ArticleCatalogPopover
+                        open={catalogOpen}
+                        articles={MIXED_ARTICLES}
+                        currentArticleId={currentArticle.id}
+                        visitedIds={recentMixedIds}
+                        onSelectArticle={handleSelectMixedArticle}
+                        onClose={() => setCatalogOpen(false)}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <span className="article-topic-tag">
+                    {getArticleTopicLabel(currentArticle)}
+                  </span>
+                  <span className="article-title-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="article-title">{currentArticle.title}</span>
+                </>
+              )}
+              {Boolean(customArticle) && !coachBanner && (
+                <span className="article-focus">{currentArticle.focus}</span>
               )}
             </div>
-          ) : (
-            <>
-              <span className="article-topic-tag">
-                {getArticleTopicLabel(currentArticle)}
-              </span>
-              <span className="article-title-sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="article-title">{currentArticle.title}</span>
-            </>
-          )}
-          {(practiceMode === 'clinical' || (Boolean(customArticle) && !coachBanner)) && (
-            <span className="article-focus">{currentArticle.focus}</span>
-          )}
-        </div>
-        <div className="metrics-strip tabular-nums">
-          {practiceMode === 'clinical' ? (
-            <button
-              type="button"
-              className="link-subtle"
-              onClick={exitClinicalMode}
-            >
-              退出压测
-            </button>
-          ) : (
-            <>
+            <div className="metrics-strip tabular-nums">
               <span className="metric-item">
                 进度<strong>{doneHan} / {totalHan}</strong>
               </span>
@@ -2271,25 +2453,13 @@ export default function App() {
               <span className="metric-item">
                 准确<strong>{sessionMetrics.acc}%</strong>
               </span>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          </div>
 
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-      </div>
-
-      {practiceMode === 'clinical' && (
-        <Suspense fallback={null}>
-          <ClinicalCountdownBanner
-            phase={clinicalPhase}
-            startPerfMs={clinicalStartPerfMs}
-            wpm={sessionMetrics.wpm}
-            acc={sessionMetrics.acc}
-            doneHan={doneHan}
-          />
-        </Suspense>
+          <div className="progress-track">
+            <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+        </>
       )}
 
       {coachBanner && (
@@ -2523,12 +2693,7 @@ export default function App() {
         <Suspense fallback={null}>
           <SessionReportModal
             open={reportOpen}
-            wpm={sessionMetrics.wpm}
-            acc={sessionMetrics.acc}
-            wrongCount={sessionMetrics.wrong}
-            wrongChars={sessionMetrics.wrongChars}
-            slowChars={slowChars}
-            charTimings={sessionMetrics.chars}
+            snapshot={roundSnapshot}
             telemetry={mentorTelemetry}
             mentorDiagnosis={mentorDiagnosis}
             mentorLoading={mentorLoading}
@@ -2574,6 +2739,7 @@ export default function App() {
             }}
             onExportImage={() => {
               setReportOpen(false);
+              setPosterSource('round');
               setPosterOpen(true);
             }}
             onToast={showToast}
@@ -2587,6 +2753,7 @@ export default function App() {
             open={profileOpen}
             archive={archive}
             scheme={scheme}
+            snapshot={archiveSnapshot}
             isSignedIn={Boolean(authState.user)}
             onClose={() => setProfileOpen(false)}
             onJumpCamp={(cat) => {
@@ -2612,6 +2779,7 @@ export default function App() {
             onGoAi={() => void handleRunTargetedTraining()}
             onExportImage={() => {
               setProfileOpen(false);
+              setPosterSource('archive');
               setPosterOpen(true);
             }}
             onOpenSync={() => {
@@ -2746,12 +2914,13 @@ export default function App() {
         </Suspense>
       )}
 
-      {posterOpen && (
+      {posterOpen && activePosterSnapshot && (
         <Suspense fallback={null}>
           <ReportCardModal
             open={posterOpen}
-            archive={archive}
-            scheme={scheme}
+            snapshot={activePosterSnapshot}
+            canSwitchScope={isSessionFinished}
+            onChangeScope={setPosterSource}
             onClose={() => setPosterOpen(false)}
             onToast={showToast}
           />
@@ -2800,6 +2969,21 @@ export default function App() {
             onRetry={() => enterClinicalMode(true)}
             onExitClinical={exitClinicalMode}
             onClose={() => setClinicalResultOpen(false)}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
+
+      {customSchemeModalOpen && (
+        <Suspense fallback={null}>
+          <CustomSchemeModal
+            open={customSchemeModalOpen}
+            activeSchemeId={prefs.schemeId}
+            customSchemes={customSchemes}
+            onSaveAndEnable={handleSaveCustomScheme}
+            onSelectScheme={handleSelectScheme}
+            onDeleteScheme={handleDeleteCustomScheme}
+            onClose={() => setCustomSchemeModalOpen(false)}
             onToast={showToast}
           />
         </Suspense>

@@ -79,8 +79,8 @@ export default defineConfig({
         short_name: '双拼诊所',
         description:
           '面向所有人的公开双拼诊断与 AI 靶向训练 Web 应用，支持自然码、小鹤、微软、搜狗、智能 ABC。',
-        theme_color: '#FAF9F6',
-        background_color: '#FAF9F6',
+        theme_color: '#F7F5F0',
+        background_color: '#F7F5F0',
         display: 'standalone',
         lang: 'zh-CN',
         icons: [

@@ -1,72 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { MentorDiagnosisCardData } from '../core/ai/mentorRouter';
 import type { DiagnosisTelemetryPayload } from '../core/ai/telemetry';
 import type { CharKineticTiming } from '../core/diagnosis/kinetics';
+import {
+  buildStuckCharsList,
+  formatDurationSec,
+  type RoundReportSnapshot
+} from '../core/export/roundReportSnapshot';
 import { MentorDiagnosisCard } from './MentorDiagnosisCard';
 import { ModalCloseButton } from './ModalCloseButton';
 import { RetentionHintLine } from './RetentionHintLine';
 
 export type CharTiming = CharKineticTiming;
-
-export interface StuckCharItem {
-  char: string;
-  ms: number | null;
-  kind: 'wrong' | 'slow';
-}
-
-export function formatDurationSec(ms: number): string {
-  return `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
-}
-
-export function buildStuckCharsList(
-  wrongChars: string[],
-  charTimings: CharTiming[],
-  slowFallback: CharTiming[] = []
-): StuckCharItem[] {
-  const sourceTimings = charTimings.length > 0 ? charTimings : slowFallback;
-  const maxMsByChar = new Map<string, number>();
-  for (const item of sourceTimings) {
-    const prev = maxMsByChar.get(item.char) ?? 0;
-    if (item.ms > prev) {
-      maxMsByChar.set(item.char, item.ms);
-    }
-  }
-
-  const wrongSet = new Set<string>();
-  const wrongItems: StuckCharItem[] = [];
-  for (const ch of wrongChars) {
-    if (!ch || wrongSet.has(ch)) continue;
-    wrongSet.add(ch);
-    wrongItems.push({
-      char: ch,
-      ms: maxMsByChar.get(ch) ?? null,
-      kind: 'wrong'
-    });
-  }
-  wrongItems.sort((a, b) => (b.ms ?? -1) - (a.ms ?? -1));
-
-  const slowThresholdMs = wrongItems.length === 0 ? 650 : 750;
-  const slowCandidates = Array.from(maxMsByChar.entries())
-    .filter(([ch, ms]) => !wrongSet.has(ch) && ms >= slowThresholdMs)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, Math.max(0, Math.min(4, 8 - wrongItems.length)))
-    .map(([char, ms]) => ({
-      char,
-      ms,
-      kind: 'slow' as const
-    }));
-
-  return [...wrongItems, ...slowCandidates].slice(0, 8);
-}
+export { buildStuckCharsList, formatDurationSec };
 
 interface SessionReportModalProps {
   open: boolean;
-  wpm: number;
-  acc: number;
-  wrongCount: number;
-  wrongChars: string[];
-  slowChars: CharTiming[];
-  charTimings?: CharTiming[];
+  snapshot: RoundReportSnapshot;
   telemetry: DiagnosisTelemetryPayload | null;
   mentorDiagnosis: MentorDiagnosisCardData | null;
   mentorLoading: boolean;
@@ -87,12 +37,7 @@ interface SessionReportModalProps {
 
 export const SessionReportModal: React.FC<SessionReportModalProps> = ({
   open,
-  wpm,
-  acc,
-  wrongCount,
-  wrongChars,
-  slowChars,
-  charTimings = [],
+  snapshot,
   telemetry,
   mentorDiagnosis,
   mentorLoading,
@@ -106,9 +51,18 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
   onExportImage,
   onToast
 }) => {
+  const [healthyExpanded, setHealthyExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setHealthyExpanded(false);
+    }
+  }, [open]);
+
   if (!open) return null;
 
-  const stuckChars = buildStuckCharsList(wrongChars, charTimings, slowChars);
+  const { stuckChars, diagnosisSummary, checkup } = snapshot;
+  const { wpm, accuracy: acc, errorCount: wrongCount } = checkup;
 
   return (
     <div
@@ -120,13 +74,19 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel narrow">
+      <div className="modal-panel">
         <div className="modal-head">
-          <div className="modal-title">本轮校对完成</div>
+          <div className="modal-title-group">
+            <div className="modal-title">本轮校对完成</div>
+            <span className="session-meta-sub tabular-nums">
+              {snapshot.schemeName} · {snapshot.articleTitle} · {snapshot.elapsedLabel}
+            </span>
+          </div>
           <ModalCloseButton onClick={onClose} />
         </div>
 
         <div className="modal-body modal-body-compact">
+          {/* 顶部 3 项横向大数字 KPI */}
           <div className="stat-row stat-row-compact">
             <div className="stat-box">
               <div className="stat-label">打字速度</div>
@@ -145,10 +105,16 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
             </div>
             <div className="stat-box">
               <div className="stat-label">出错次数</div>
-              <div className="stat-val tabular-nums">{wrongCount}</div>
+              <div
+                className="stat-val tabular-nums"
+                style={{ color: wrongCount > 0 ? 'var(--vermilion)' : 'var(--pine)' }}
+              >
+                {wrongCount}
+              </div>
             </div>
           </div>
 
+          {/* 合并单行「本轮卡壳字」 */}
           <section className="stuck-section" aria-label="本轮卡壳字">
             <div className="stuck-section-head">
               <span className="field-label" style={{ marginBottom: 0 }}>
@@ -176,9 +142,14 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
                     className={`stuck-char-chip ${item.kind}`}
                   >
                     <span className="stuck-char-han">{item.char}</span>
+                    {item.code && (
+                      <span className="stuck-char-code tabular-nums">
+                        {item.code}
+                      </span>
+                    )}
                     {item.ms !== null && (
                       <span className="stuck-char-sec tabular-nums">
-                        {formatDurationSec(item.ms)}
+                        {item.durationLabel}
                       </span>
                     )}
                   </span>
@@ -191,15 +162,86 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
             )}
           </section>
 
-          <MentorDiagnosisCard
-            telemetry={telemetry}
-            diagnosis={mentorDiagnosis}
-            loading={mentorLoading}
-            onStartTargetedDrill={onStartTargetedDrill}
-            onApplyExternalDiagnosis={onApplyExternalDiagnosis}
-            onOpenAiSettings={onOpenAiSettings}
-            onToast={onToast}
-          />
+          {/* 下方双栏：左列诊断处方 + 右列 9 维简析 */}
+          <div className="session-two-col">
+            <div className="session-col-left">
+              <MentorDiagnosisCard
+                telemetry={telemetry}
+                diagnosis={mentorDiagnosis}
+                loading={mentorLoading}
+                onStartTargetedDrill={onStartTargetedDrill}
+                onApplyExternalDiagnosis={onApplyExternalDiagnosis}
+                onOpenAiSettings={onOpenAiSettings}
+                onToast={onToast}
+              />
+            </div>
+
+            <aside className="session-diag-card" aria-label="9 维简析">
+              <div className="session-diag-head">
+                <span className="session-diag-title">9 维简析</span>
+                <span className="session-diag-count tabular-nums">
+                  {diagnosisSummary.abnormalCount > 0
+                    ? `${diagnosisSummary.abnormalCount} 项异常`
+                    : '全部达标'}
+                </span>
+              </div>
+
+              {diagnosisSummary.topAbnormal.length > 0 ? (
+                <div className="session-diag-list">
+                  {diagnosisSummary.topAbnormal.slice(0, 4).map((dim) => (
+                    <div key={dim.key} className="session-diag-item">
+                      <div className="session-diag-row">
+                        <span className="session-diag-name">
+                          <i
+                            className={`diag-severity-dot ${dim.severity}`}
+                            aria-hidden="true"
+                          />
+                          {dim.name}
+                        </span>
+                        <span className="session-diag-num tabular-nums">
+                          {dim.count} 次
+                        </span>
+                      </div>
+                      <div className="diag-share-track" aria-hidden="true">
+                        <div
+                          className={`diag-share-fill ${dim.severity}`}
+                          style={{ width: `${Math.max(8, dim.sharePct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="session-diag-all-ok">
+                  ✓ 本轮 9 项语音与键位维度全部达标，节奏稳健。
+                </div>
+              )}
+
+              {diagnosisSummary.healthyNames.length > 0 && (
+                <div className="session-diag-healthy-wrap">
+                  <button
+                    type="button"
+                    className="session-diag-healthy-btn"
+                    aria-expanded={healthyExpanded}
+                    onClick={() => setHealthyExpanded((v) => !v)}
+                  >
+                    <span>已达标 {diagnosisSummary.healthyCount} 项 ✓</span>
+                    <span>{healthyExpanded ? '▴' : '▾'}</span>
+                  </button>
+                  {healthyExpanded && (
+                    <div className="session-diag-healthy-list">
+                      {diagnosisSummary.healthyNames.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="checkup-prescription-line">
+                <span className="checkup-prescription-label">主治处方</span>
+                <span>{checkup.primaryPrescription}</span>
+              </div>
+            </aside>
+          </div>
 
           <RetentionHintLine />
         </div>
@@ -216,7 +258,7 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
                 <circle cx="8.5" cy="8.5" r="1.5" />
                 <polyline points="21 15 16 10 5 21" />
               </svg>
-              <span>导出体检长图</span>
+              <span>导出分享海报</span>
             </button>
           </div>
           <div className="modal-foot-right">
@@ -231,7 +273,7 @@ export const SessionReportModal: React.FC<SessionReportModalProps> = ({
               className="btn-mag primary"
               onClick={onRunTargetedTraining}
             >
-              ✨ 靶向特训
+              开始靶向特训
             </button>
           </div>
         </div>

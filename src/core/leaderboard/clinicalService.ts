@@ -1,5 +1,7 @@
 import { buildClinicalPassage } from '../corpus/clinicalPassage';
-import type { SchemeId } from '../schemes/types';
+import { sanitizeBoardSchemeName } from '../schemes/customSchemes';
+import { isCustomSchemeId } from '../schemes/meta';
+import type { BuiltInSchemeId, SchemeId } from '../schemes/types';
 import { getSupabaseClientAsync, isSupabaseConfigured } from '../sync/supabaseClient';
 import {
   BOARD_MIN_ACCURACY,
@@ -8,7 +10,8 @@ import {
   PENDING_GUEST_CLAIM_STORAGE_KEY
 } from './constants';
 
-export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc';
+export type DbSchemeId = 'ziranma' | 'xiaohe' | 'ms' | 'sougou' | 'abc' | 'custom';
+export type WeeklyBoardTabId = 'all' | BuiltInSchemeId;
 
 export { BOARD_MIN_ACCURACY };
 
@@ -32,6 +35,8 @@ export interface WeeklyBoardEntry {
   rank_no: number;
   callsign: string;
   scheme: DbSchemeId;
+  scheme_name?: string | null;
+  schemeName?: string | null;
   week_key: string;
   wpm: number;
   accuracy: number;
@@ -104,7 +109,7 @@ export interface GuestClaimResult {
   error?: string;
 }
 
-const SCHEME_TO_DB: Record<SchemeId, DbSchemeId> = {
+const SCHEME_TO_DB: Record<BuiltInSchemeId, DbSchemeId> = {
   zrm: 'ziranma',
   xiaohe: 'xiaohe',
   ms: 'ms',
@@ -112,15 +117,16 @@ const SCHEME_TO_DB: Record<SchemeId, DbSchemeId> = {
   abc: 'abc'
 };
 
-const DB_TO_SCHEME: Record<DbSchemeId, SchemeId> = {
+const DB_TO_SCHEME: Record<DbSchemeId, BuiltInSchemeId> = {
   ziranma: 'zrm',
   xiaohe: 'xiaohe',
   ms: 'ms',
   sougou: 'sogou',
-  abc: 'abc'
+  abc: 'abc',
+  custom: 'zrm'
 };
 
-const SCHEME_HEADER_NAME: Record<SchemeId, string> = {
+const SCHEME_HEADER_NAME: Record<BuiltInSchemeId, string> = {
   zrm: 'ZIRANMA',
   xiaohe: 'XIAOHE',
   ms: 'MS',
@@ -128,7 +134,19 @@ const SCHEME_HEADER_NAME: Record<SchemeId, string> = {
   abc: 'ABC'
 };
 
-export function toDbScheme(schemeId: SchemeId): DbSchemeId {
+const DB_SCHEME_DISPLAY_LABEL: Record<DbSchemeId, string> = {
+  ziranma: '自然码',
+  xiaohe: '小鹤双拼',
+  ms: '微软双拼',
+  sougou: '搜狗双拼',
+  abc: '智能ABC',
+  custom: '自定义方案'
+};
+
+export function toDbScheme(schemeId: SchemeId | 'custom'): DbSchemeId {
+  if (schemeId === 'custom' || isCustomSchemeId(schemeId)) {
+    return 'custom';
+  }
   return SCHEME_TO_DB[schemeId] || 'ziranma';
 }
 
@@ -136,8 +154,22 @@ export function fromDbScheme(dbScheme: DbSchemeId): SchemeId {
   return DB_TO_SCHEME[dbScheme] || 'zrm';
 }
 
-export function formatSchemeHeaderName(schemeId: SchemeId): string {
+export function formatSchemeHeaderName(
+  schemeId: SchemeId | WeeklyBoardTabId
+): string {
+  if (schemeId === 'all') return 'ALL';
+  if (isCustomSchemeId(schemeId)) return 'CUSTOM';
   return SCHEME_HEADER_NAME[schemeId] || 'ZIRANMA';
+}
+
+export function getBoardSchemeBadgeLabel(
+  dbScheme: DbSchemeId,
+  schemeName?: string | null
+): string {
+  if (dbScheme === 'custom') {
+    return sanitizeBoardSchemeName(schemeName) || '自定义方案';
+  }
+  return sanitizeBoardSchemeName(schemeName) || DB_SCHEME_DISPLAY_LABEL[dbScheme] || '自然码';
 }
 
 /**
@@ -156,7 +188,10 @@ export function getCurrentShanghaiWeekKey(now: Date = new Date()): string {
   return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export function formatIssueLabel(weekKey: string, schemeId: SchemeId): string {
+export function formatIssueLabel(
+  weekKey: string,
+  schemeId: SchemeId | WeeklyBoardTabId
+): string {
   return `ISSUE ${weekKey.replace('-', '·')} / ${formatSchemeHeaderName(schemeId)}`;
 }
 
@@ -223,16 +258,21 @@ export function validateCallsign(raw: string): {
 export { buildClinicalPassage };
 
 export async function startClinicalSession(
-  schemeId: SchemeId
+  schemeId: SchemeId,
+  schemeName?: string
 ): Promise<{ ok: boolean; sessionId?: string; error?: string }> {
   const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
   try {
-    const { data, error } = await client.rpc('start_clinical_session', {
-      p_scheme: toDbScheme(schemeId)
-    });
+    const dbScheme = toDbScheme(schemeId);
+    const cleanName = sanitizeBoardSchemeName(schemeName);
+    const rpcArgs: Record<string, unknown> = { p_scheme: dbScheme };
+    if (cleanName) {
+      rpcArgs.p_scheme_name = cleanName;
+    }
+    const { data, error } = await client.rpc('start_clinical_session', rpcArgs);
     if (error || typeof data !== 'string') {
       return { ok: false, error: error?.message || '无法启动云端压测会话' };
     }
@@ -382,8 +422,16 @@ const inflightBoardRequests = new Map<
   }>
 >();
 
-function getBoardCacheKey(schemeId: SchemeId, weekKey: string): string {
-  return `${toDbScheme(schemeId)}::${weekKey}`;
+function toBoardQueryScheme(tabOrSchemeId: WeeklyBoardTabId | SchemeId): DbSchemeId | 'all' {
+  if (tabOrSchemeId === 'all') return 'all';
+  return toDbScheme(tabOrSchemeId);
+}
+
+function getBoardCacheKey(
+  tabOrSchemeId: WeeklyBoardTabId | SchemeId,
+  weekKey: string
+): string {
+  return `${toBoardQueryScheme(tabOrSchemeId)}::${weekKey}`;
 }
 
 function readCachedBoard(
@@ -441,7 +489,7 @@ function writeCachedBoard(
 }
 
 export function invalidateWeeklyBoardCache(
-  schemeId?: SchemeId,
+  schemeId?: WeeklyBoardTabId | SchemeId,
   weekKey?: string
 ): void {
   if (schemeId && weekKey) {
@@ -477,7 +525,7 @@ export function invalidateWeeklyBoardCache(
 }
 
 export async function fetchWeeklySteadinessBoard(
-  schemeId: SchemeId,
+  schemeId: WeeklyBoardTabId | SchemeId,
   weekKey: string,
   options: {
     forceRefresh?: boolean;
@@ -506,7 +554,7 @@ export async function fetchWeeklySteadinessBoard(
   }
 
   const task = (async () => {
-    const dbScheme = toDbScheme(schemeId);
+    const queryScheme = toBoardQueryScheme(schemeId);
 
     if (!options.forceRefresh) {
       const fetchImpl =
@@ -514,7 +562,7 @@ export async function fetchWeeklySteadinessBoard(
       if (fetchImpl) {
         try {
           const edgeResp = await fetchImpl(
-            `/api/weekly-board?scheme=${encodeURIComponent(dbScheme)}&week=${encodeURIComponent(weekKey)}`,
+            `/api/weekly-board?scheme=${encodeURIComponent(queryScheme)}&week=${encodeURIComponent(weekKey)}`,
             { method: 'GET' }
           );
           const ct = (edgeResp.headers.get('content-type') || '').toLowerCase();
@@ -541,27 +589,87 @@ export async function fetchWeeklySteadinessBoard(
     }
 
     try {
-      const { data, error } = await client
+      const isAllBoard = queryScheme === 'all';
+      let query = client
         .from('v_weekly_steadiness_board')
-        .select('rank_no, callsign, scheme, week_key, wpm, accuracy, submitted_at')
-        .eq('scheme', dbScheme)
-        .eq('week_key', weekKey)
-        .order('rank_no', { ascending: true })
-        .limit(50);
+        .select('rank_no, callsign, scheme, custom_scheme_name, week_key, wpm, accuracy, submitted_at')
+        .eq('week_key', weekKey);
+
+      if (isAllBoard) {
+        query = query
+          .order('wpm', { ascending: false })
+          .order('accuracy', { ascending: false })
+          .order('submitted_at', { ascending: true })
+          .limit(150);
+      } else {
+        query = query
+          .eq('scheme', queryScheme)
+          .order('rank_no', { ascending: true })
+          .limit(50);
+      }
+
+      let { data, error } = await query;
+
+      if (error) {
+        let fallbackQuery = client
+          .from('v_weekly_steadiness_board')
+          .select('rank_no, callsign, scheme, week_key, wpm, accuracy, submitted_at')
+          .eq('week_key', weekKey);
+
+        if (isAllBoard) {
+          fallbackQuery = fallbackQuery
+            .order('wpm', { ascending: false })
+            .order('accuracy', { ascending: false })
+            .order('submitted_at', { ascending: true })
+            .limit(150);
+        } else {
+          fallbackQuery = fallbackQuery
+            .eq('scheme', queryScheme)
+            .order('rank_no', { ascending: true })
+            .limit(50);
+        }
+
+        const fallbackRes = await fallbackQuery;
+        data = fallbackRes.data as typeof data;
+        error = fallbackRes.error;
+      }
 
       if (error) {
         return { ok: false, entries: [], configured: true, error: error.message };
       }
 
-      const entries: WeeklyBoardEntry[] = (data || []).map((row) => ({
-        rank_no: Number(row.rank_no),
-        callsign: String(row.callsign),
-        scheme: row.scheme as DbSchemeId,
-        week_key: String(row.week_key),
-        wpm: Number(row.wpm),
-        accuracy: Number(row.accuracy),
-        submitted_at: String(row.submitted_at)
-      }));
+      const rawEntries: WeeklyBoardEntry[] = (data || []).map((row) => {
+        const rec = row as Record<string, unknown>;
+        const cleanSchemeName = sanitizeBoardSchemeName(
+          (rec.custom_scheme_name as string | null | undefined) ??
+            (rec.schemeName as string | null | undefined) ??
+            (rec.scheme_name as string | null | undefined)
+        );
+        return {
+          rank_no: Number(rec.rank_no),
+          callsign: String(rec.callsign),
+          scheme: rec.scheme as DbSchemeId,
+          scheme_name: cleanSchemeName,
+          schemeName: cleanSchemeName,
+          week_key: String(rec.week_key),
+          wpm: Number(rec.wpm),
+          accuracy: Number(rec.accuracy),
+          submitted_at: String(rec.submitted_at)
+        };
+      });
+
+      let entries = rawEntries;
+      if (isAllBoard) {
+        const bestByCallsign = new Map<string, WeeklyBoardEntry>();
+        for (const item of rawEntries) {
+          if (!bestByCallsign.has(item.callsign)) {
+            bestByCallsign.set(item.callsign, item);
+          }
+        }
+        entries = Array.from(bestByCallsign.values())
+          .slice(0, 50)
+          .map((item, idx) => ({ ...item, rank_no: idx + 1 }));
+      }
 
       writeCachedBoard(cacheKey, entries, Date.now());
       return { ok: true, entries, configured: true };
@@ -746,16 +854,24 @@ export function resolveGuestResultActionState(args: {
 }
 
 export async function startGuestClinicalSession(
-  schemeId: SchemeId
+  schemeId: SchemeId,
+  schemeName?: string
 ): Promise<GuestStartResult> {
   const client = await getSupabaseClientAsync();
   if (!client || !isSupabaseConfigured()) {
     return { ok: false, error: '当前站点未配置云同步服务' };
   }
   try {
-    const { data, error } = await client.rpc('start_guest_clinical_session', {
-      p_scheme: toDbScheme(schemeId)
-    });
+    const dbScheme = toDbScheme(schemeId);
+    const cleanName = sanitizeBoardSchemeName(schemeName);
+    const rpcArgs: Record<string, unknown> = { p_scheme: dbScheme };
+    if (cleanName) {
+      rpcArgs.p_scheme_name = cleanName;
+    }
+    const { data, error } = await client.rpc(
+      'start_guest_clinical_session',
+      rpcArgs
+    );
     const payload = (data || {}) as {
       session_id?: string;
       claim_token?: string;

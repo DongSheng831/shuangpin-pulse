@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CAMP_META, type CampCategory } from '../core/corpus/presets';
 import { BOARD_MIN_ACCURACY } from '../core/leaderboard/constants';
-import { getSchemeMeta, SCHEME_META_LIST } from '../core/schemes/meta';
+import type { CustomShuangpinScheme } from '../core/schemes/customSchemes';
+import { SCHEME_META_LIST } from '../core/schemes/meta';
 import type { SchemeId } from '../core/schemes/types';
 
 interface MastheadProps {
   schemeId: SchemeId;
+  activeSchemeName: string;
+  customSchemes: CustomShuangpinScheme[];
   onChangeScheme: (id: SchemeId) => void;
+  onOpenCustomSchemeModal: () => void;
+  onExportCustomScheme: (scheme: CustomShuangpinScheme) => void;
+  onDeleteCustomScheme: (id: string) => void;
   currentCategory: CampCategory;
   isClinicalMode: boolean;
   isTargetedMode: boolean;
@@ -33,7 +39,12 @@ type OpenMenu = 'scheme' | 'camp' | 'clinic' | 'mobile' | null;
 
 export const Masthead: React.FC<MastheadProps> = ({
   schemeId,
+  activeSchemeName,
+  customSchemes,
   onChangeScheme,
+  onOpenCustomSchemeModal,
+  onExportCustomScheme,
+  onDeleteCustomScheme,
   currentCategory,
   isClinicalMode,
   isTargetedMode,
@@ -56,7 +67,6 @@ export const Masthead: React.FC<MastheadProps> = ({
   onOpenContact
 }) => {
   const schemes = SCHEME_META_LIST;
-  const currentScheme = getSchemeMeta(schemeId);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
@@ -98,41 +108,136 @@ export const Masthead: React.FC<MastheadProps> = ({
         <span className="brand-slash" aria-hidden="true">
           /
         </span>
-        <div className="masthead-dropdown">
+        <div className="masthead-dropdown scheme-more-dropdown">
           <button
             type="button"
             className="masthead-trigger scheme-trigger"
             aria-haspopup="menu"
             aria-expanded={openMenu === 'scheme'}
+            aria-controls="scheme-dropdown-panel"
             aria-label="切换双拼方案"
             onClick={() =>
               setOpenMenu((prev) => (prev === 'scheme' ? null : 'scheme'))
             }
           >
-            <span>{currentScheme.name}</span>
+            <span>{activeSchemeName}</span>
             <span className="nav-caret" aria-hidden="true">
               ▾
             </span>
           </button>
+
           {openMenu === 'scheme' && (
-            <div className="masthead-menu" role="menu" aria-label="双拼方案列表">
-              {schemes.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={s.id === schemeId}
-                  className={`masthead-menu-item ${s.id === schemeId ? 'active' : ''}`}
-                  onClick={(e) => {
-                    onChangeScheme(s.id);
-                    setOpenMenu(null);
-                    e.currentTarget.blur();
-                  }}
-                >
-                  <span>{s.name}</span>
-                  {s.id === schemeId && <span className="menu-check">·</span>}
-                </button>
-              ))}
+            <div
+              id="scheme-dropdown-panel"
+              className="scheme-dropdown-panel"
+              role="menu"
+              aria-label="双拼方案列表"
+            >
+              <div className="masthead-menu-group-label">内置方案</div>
+              {schemes.map((s) => {
+                const active = s.id === schemeId;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    className={`scheme-dropdown-item ${active ? 'active' : ''}`}
+                    onClick={(e) => {
+                      onChangeScheme(s.id);
+                      setOpenMenu(null);
+                      e.currentTarget.blur();
+                    }}
+                  >
+                    <span>{s.name}</span>
+                    {active && (
+                      <span className="scheme-menu-check" aria-hidden="true">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {customSchemes.length > 0 && (
+                <>
+                  <div className="masthead-menu-divider" />
+                  <div className="masthead-menu-group-label">自定义方案</div>
+                  {customSchemes.map((cs) => {
+                    const active = cs.id === schemeId;
+                    return (
+                      <div
+                        key={cs.id}
+                        className={`scheme-dropdown-row ${active ? 'active' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          className={`scheme-dropdown-item scheme-dropdown-item-main ${
+                            active ? 'active' : ''
+                          }`}
+                          onClick={(e) => {
+                            onChangeScheme(cs.id as SchemeId);
+                            setOpenMenu(null);
+                            e.currentTarget.blur();
+                          }}
+                        >
+                          <span className="scheme-custom-name">{cs.name}</span>
+                          {active && (
+                            <span className="scheme-menu-check" aria-hidden="true">
+                              ✓
+                            </span>
+                          )}
+                        </button>
+                        <div className="scheme-row-actions">
+                          <button
+                            type="button"
+                            className="scheme-row-icon-btn"
+                            title={`导出「${cs.name}」JSON`}
+                            aria-label={`导出「${cs.name}」JSON`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onExportCustomScheme(cs);
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="scheme-row-icon-btn danger"
+                            title={`删除「${cs.name}」`}
+                            aria-label={`删除「${cs.name}」`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteCustomScheme(cs.id);
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
+              <div className="masthead-menu-divider" />
+              <button
+                type="button"
+                role="menuitem"
+                className="scheme-dropdown-import-btn"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenCustomSchemeModal();
+                }}
+              >
+                <span>+ 导入自定义方案</span>
+              </button>
             </div>
           )}
         </div>

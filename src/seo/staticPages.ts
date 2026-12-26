@@ -143,36 +143,40 @@ const SHARED_OLED_CSS = `
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-oled: #000000;
-  --bg-card: #0A0A0A;
-  --bg-key: #111111;
-  --bg-th: #050505;
-  --ink-primary: #F2F0EA;
-  --ink-secondary: #B5B2AA;
-  --ink-muted: #9A978F;
-  --ink-btn-text: #000000;
-  --line-hair: rgba(242, 240, 234, 0.14);
-  --line-strong: rgba(242, 240, 234, 0.72);
-  --vermilion: #E55342;
-  --vermilion-soft: rgba(229, 83, 66, 0.14);
+  --bg-oled: #121210;
+  --bg-card: #1A1A17;
+  --bg-key: #23221E;
+  --bg-th: #161613;
+  --ink-primary: #ECE9E2;
+  --ink-secondary: #B8B3A8;
+  --ink-muted: #9E998E;
+  --accent: #6E94CC;
+  --accent-hover: #83A5D6;
+  --ink-btn-text: #121210;
+  --line-hair: #2F2E28;
+  --line-strong: rgba(236, 233, 226, 0.28);
+  --vermilion: #DF6B5B;
+  --vermilion-soft: rgba(223, 107, 91, 0.15);
   --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 [data-theme="light"] {
   color-scheme: light;
-  --bg-oled: #FAF9F6;
-  --bg-card: #F3F1EC;
-  --bg-key: #FFFFFF;
-  --bg-th: #ECEAE3;
-  --ink-primary: #111111;
-  --ink-secondary: #525252;
-  --ink-muted: #666666;
-  --ink-btn-text: #FAF9F6;
-  --line-hair: rgba(17, 17, 17, 0.14);
-  --line-strong: rgba(17, 17, 17, 0.78);
-  --vermilion: #C43425;
-  --vermilion-soft: rgba(196, 52, 37, 0.09);
+  --bg-oled: #F7F5F0;
+  --bg-card: #FFFEFC;
+  --bg-key: #F1EEE7;
+  --bg-th: #F1EEE7;
+  --ink-primary: #1E1D1A;
+  --ink-secondary: #524F49;
+  --ink-muted: #68645C;
+  --accent: #2B4C7E;
+  --accent-hover: #223D66;
+  --ink-btn-text: #FFFEFC;
+  --line-hair: #E5E0D6;
+  --line-strong: rgba(30, 29, 26, 0.28);
+  --vermilion: #B84233;
+  --vermilion-soft: rgba(184, 66, 51, 0.10);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line-hair) transparent; }
 html, body {
@@ -187,7 +191,7 @@ html, body {
 a { color: inherit; text-decoration: none; }
 .seo-shell {
   width: 100%;
-  max-width: 920px;
+  max-width: 1160px;
   margin: 0 auto;
   padding: 0 clamp(16px, 3vw, 32px) 56px;
 }
@@ -229,11 +233,11 @@ a { color: inherit; text-decoration: none; }
 }
 .seo-nav a:hover, .seo-nav a.active {
   color: var(--ink-primary);
-  border-bottom-color: var(--ink-primary);
+  border-bottom-color: var(--accent);
 }
 .seo-theme-btn {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -241,7 +245,7 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--line-hair);
   color: var(--ink-secondary);
   cursor: pointer;
-  border-radius: 2px;
+  border-radius: 10px;
   transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 .seo-theme-btn:hover {
@@ -329,6 +333,7 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line-hair);
+  border-radius: 16px;
   background: var(--bg-card);
   margin-top: 14px;
 }
@@ -392,7 +397,8 @@ code, .mono {
 .card {
   background: var(--bg-card);
   border: 1px solid var(--line-hair);
-  padding: 18px 20px;
+  border-radius: 16px;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -421,15 +427,17 @@ code, .mono {
 .card-action-btn {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
+  padding: 5px 12px;
   border: 1px solid var(--line-strong);
+  border-radius: 10px;
   color: var(--ink-primary);
   font-size: 12.5px;
   font-weight: 600;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 .card-action-btn:hover {
-  background: var(--ink-primary);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--ink-btn-text);
 }
 .link-underline {
@@ -443,9 +451,10 @@ code, .mono {
 .link-muted:hover { color: var(--ink-primary); }
 .kb-wrap {
   margin-top: 16px;
-  padding: 16px;
+  padding: 18px;
   background: var(--bg-card);
   border: 1px solid var(--line-hair);
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -457,12 +466,13 @@ code, .mono {
 }
 .kb-key {
   flex: 1 1 0;
-  max-width: 82px;
+  max-width: 92px;
   min-width: 0;
   min-height: 58px;
   background: var(--bg-key);
   border: 1px solid var(--line-hair);
-  padding: 6px 5px;
+  border-radius: 10px;
+  padding: 6px 6px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -500,7 +510,8 @@ code, .mono {
 .step-card {
   background: var(--bg-card);
   border: 1px solid var(--line-hair);
-  padding: 15px 16px;
+  border-radius: 16px;
+  padding: 16px 18px;
 }
 .step-num {
   font-family: var(--font-mono);
@@ -528,7 +539,8 @@ code, .mono {
 .group-card {
   background: var(--bg-card);
   border: 1px solid var(--line-hair);
-  padding: 15px 16px;
+  border-radius: 16px;
+  padding: 16px 18px;
 }
 .group-title {
   font-size: 13px;
@@ -556,6 +568,7 @@ code, .mono {
 .fold-box {
   margin-top: 24px;
   border: 1px solid var(--line-hair);
+  border-radius: 16px;
   background: var(--bg-card);
 }
 .fold-summary {
@@ -593,7 +606,8 @@ code, .mono {
 .cta-box {
   margin-top: 32px;
   padding: 26px 24px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-hair);
+  border-radius: 16px;
   background: var(--bg-card);
   display: flex;
   align-items: center;
@@ -616,15 +630,16 @@ code, .mono {
   align-items: center;
   justify-content: center;
   padding: 11px 22px;
-  background: var(--ink-primary);
+  background: var(--accent);
   color: var(--ink-btn-text);
+  border-radius: 10px;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.03em;
   white-space: nowrap;
-  transition: opacity 0.16s ease;
+  transition: background-color 0.16s ease;
 }
-.cta-btn:hover { opacity: 0.88; }
+.cta-btn:hover { background: var(--accent-hover); opacity: 1; }
 .cta-sub-links {
   margin-top: 16px;
   display: flex;
@@ -695,7 +710,7 @@ function renderHtmlDocument(opts: PageLayoutOptions): string {
     <meta name="description" content="${escapeHtml(opts.description)}" />
     <meta name="keywords" content="${escapeHtml(opts.keywords)}" />
     <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#121210" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta property="og:type" content="article" />
     <meta property="og:locale" content="zh_CN" />

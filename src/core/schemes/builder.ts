@@ -45,7 +45,8 @@ export function buildKeyLabels(
   schemeId: SchemeId,
   usesSemicolon: boolean,
   initials: Record<string, string>,
-  finals: Record<string, string>
+  finals: Record<string, string>,
+  isCustom = false
 ): Record<string, KeyLabelInfo> {
   const keys = getKeyboardRows(usesSemicolon).flat();
   const labels: Record<string, KeyLabelInfo> = {};
@@ -54,6 +55,19 @@ export function buildKeyLabels(
     const shList: string[] = [];
     for (const sh of ['zh', 'ch', 'sh']) {
       if (initials[sh] === k) shList.push(sh);
+    }
+    if (isCustom) {
+      for (const [initKey, mappedKey] of Object.entries(initials)) {
+        if (
+          initKey !== 'zh' &&
+          initKey !== 'ch' &&
+          initKey !== 'sh' &&
+          mappedKey === k &&
+          initKey !== k
+        ) {
+          shList.push(initKey);
+        }
+      }
     }
 
     const subTokens: string[] = [];
@@ -87,7 +101,8 @@ export function createScheme(
       config.id,
       config.usesSemicolon,
       config.initials,
-      config.finals
+      config.finals,
+      Boolean(config.isCustom)
     )
   };
 }

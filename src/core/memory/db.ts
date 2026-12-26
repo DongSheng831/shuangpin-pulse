@@ -1,7 +1,7 @@
 import { openDB } from 'idb';
 import type { KeyStat } from '../../components/LeadKeyboard';
 import type { DiagDimensionKey, MotorDimKey, PhoneticDimKey } from '../diagnosis/diagnoser';
-import { SCHEME_ORDER } from '../schemes/registry';
+import { isBuiltInSchemeId, isCustomSchemeId, SCHEME_ORDER } from '../schemes/meta';
 import type { SchemeId } from '../schemes/types';
 import type {
   CharMemoryEntry,
@@ -20,6 +20,33 @@ export function getTodayStr(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
     date.getDate()
   ).padStart(2, '0')}`;
+}
+
+export interface LocalDateTimeInfo {
+  dateDash: string;
+  dateDot: string;
+  timeStr: string;
+  fullLabel: string;
+  compactNo: string;
+}
+
+/**
+ * Formats a timestamp strictly in the user's local timezone (never UTC toISOString).
+ */
+export function formatLocalDateTime(ts = Date.now()): LocalDateTimeInfo {
+  const d = new Date(ts);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return {
+    dateDash: `${yyyy}-${mm}-${dd}`,
+    dateDot: `${yyyy}.${mm}.${dd}`,
+    timeStr: `${hh}:${min}`,
+    fullLabel: `${yyyy}.${mm}.${dd} ${hh}:${min}`,
+    compactNo: `${yyyy}${mm}${dd}-${hh}${min}`
+  };
 }
 
 export interface TrendDayBar {
@@ -99,8 +126,8 @@ export function createEmptyPhoneticStats(): Record<PhoneticDimKey, DiagBucket> {
 }
 
 export function createDefaultArchive(): UserArchive {
-  const motorDiagStatsByScheme = {} as Record<SchemeId, Record<MotorDimKey, DiagBucket>>;
-  const keyStatsByScheme = {} as Record<SchemeId, Record<string, KeyStat>>;
+  const motorDiagStatsByScheme: Record<string, Record<MotorDimKey, DiagBucket>> = {};
+  const keyStatsByScheme: Record<string, Record<string, KeyStat>> = {};
 
   for (const id of SCHEME_ORDER) {
     motorDiagStatsByScheme[id] = createEmptyMotorStats();
@@ -128,7 +155,14 @@ export function normalizeArchive(raw: Partial<UserArchive> | null | undefined): 
   const motorDiagStatsByScheme = { ...def.motorDiagStatsByScheme };
   const keyStatsByScheme = { ...def.keyStatsByScheme };
 
-  for (const id of SCHEME_ORDER) {
+  const allSchemeIds = new Set<string>([
+    ...SCHEME_ORDER,
+    ...Object.keys(raw.motorDiagStatsByScheme || {}),
+    ...Object.keys(raw.keyStatsByScheme || {})
+  ]);
+
+  for (const id of allSchemeIds) {
+    if (!isBuiltInSchemeId(id) && !isCustomSchemeId(id)) continue;
     motorDiagStatsByScheme[id] = {
       ...createEmptyMotorStats(),
       ...(raw.motorDiagStatsByScheme?.[id] || {})

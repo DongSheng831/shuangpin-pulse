@@ -6,6 +6,9 @@ interface ClinicalCountdownBannerProps {
   wpm: number;
   acc: number;
   doneHan: number;
+  title?: string;
+  focus?: string;
+  onExitClinical?: () => void;
 }
 
 const TOTAL_MS = 60000;
@@ -16,7 +19,10 @@ export const ClinicalCountdownBanner: React.FC<ClinicalCountdownBannerProps> = (
   startPerfMs,
   wpm,
   acc,
-  doneHan
+  doneHan,
+  title,
+  focus,
+  onExitClinical
 }) => {
   const [tenths, setTenths] = useState(600);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +93,25 @@ export const ClinicalCountdownBanner: React.FC<ClinicalCountdownBannerProps> = (
       className={`clinical-chrono-banner ${stateClass}`}
       aria-label="60 秒临床压测倒计时"
     >
+      {(title || onExitClinical) && (
+        <div className="chrono-top-strip">
+          <div className="chrono-top-meta">
+            <span className="article-topic-tag">60s 压测</span>
+            {title && <span className="article-title">{title}</span>}
+            {focus && <span className="article-focus">{focus}</span>}
+          </div>
+          {onExitClinical && (
+            <button
+              type="button"
+              className="link-subtle"
+              onClick={onExitClinical}
+            >
+              退出压测
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="chrono-main-row">
         <div className="chrono-flank chrono-flank-left">
           <span className="chrono-eyebrow">CHRONOMETER · 60S</span>

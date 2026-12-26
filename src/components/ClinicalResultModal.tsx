@@ -91,7 +91,7 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
     }
 
     let active = true;
-    void fetchWeeklySteadinessBoard(result.schemeId, result.weekKey).then((res) => {
+    void fetchWeeklySteadinessBoard('all', result.weekKey).then((res) => {
       if (!active) return;
       if (res.ok) {
         setPredictedRank(
@@ -212,14 +212,14 @@ export const ClinicalResultModal: React.FC<ClinicalResultModalProps> = ({
         <div className="modal-body">
           <div className="stat-row">
             <div className="stat-box">
-              <div className="stat-label">速度 WPM</div>
+              <div className="stat-label">打字速度</div>
               <div className="stat-val tabular-nums">
                 {result.wpm.toFixed(1)}{' '}
                 <span style={{ fontSize: 12, fontWeight: 400 }}>字/分</span>
               </div>
             </div>
             <div className="stat-box">
-              <div className="stat-label">准确率 ACC</div>
+              <div className="stat-label">准确率</div>
               <div
                 className="stat-val tabular-nums"
                 style={{

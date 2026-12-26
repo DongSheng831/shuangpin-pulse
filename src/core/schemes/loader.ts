@@ -1,5 +1,6 @@
 import { ZRM_SCHEME } from './data/zrm';
-import { SCHEME_ORDER } from './meta';
+import { getCustomSchemeRuntimeById } from './customSchemes';
+import { isCustomSchemeId, SCHEME_ORDER } from './meta';
 import type { SchemeId, ShuangpinScheme } from './types';
 
 export { ZRM_SCHEME };
@@ -11,10 +12,17 @@ const loadedSchemes: Partial<Record<SchemeId, ShuangpinScheme>> = {
 const loadingPromises: Partial<Record<SchemeId, Promise<ShuangpinScheme>>> = {};
 
 export function getCachedScheme(id: SchemeId): ShuangpinScheme | null {
+  if (isCustomSchemeId(id)) {
+    return getCustomSchemeRuntimeById(id);
+  }
   return loadedSchemes[id] ?? null;
 }
 
 export async function loadSchemeById(id: SchemeId): Promise<ShuangpinScheme> {
+  if (isCustomSchemeId(id)) {
+    return getCustomSchemeRuntimeById(id) ?? ZRM_SCHEME;
+  }
+
   const cached = loadedSchemes[id];
   if (cached) return cached;
 

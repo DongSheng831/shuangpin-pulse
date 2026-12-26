@@ -159,6 +159,9 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
             <div className="field-label tabular-nums">
               历史错字与复习队列（累计 {totalWrongChars} 字 · 1→3→7→14 天间隔巩固）
             </div>
+            <div className="mem-scope-note">
+              累计记录所有曾错汉字（含中途重练/换篇前的记录），仅错 ≥2 次显示次数角标。
+            </div>
             {dueItems.length > 0 ? (
               <div className="chip-wrap">
                 {dueItems.map(({ char, entry, isDue }) => (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeSyllable } from '../src/core/pinyin/encoder';
 import { isAdjacentKey, KEY_ADJACENCY } from '../src/core/schemes/keyboardLayout';
 import { getScheme, listSchemes } from '../src/core/schemes/registry';
-import type { SchemeId } from '../src/core/schemes/types';
+import type { BuiltInSchemeId } from '../src/core/schemes/types';
 
 /**
  * Complete 410+ standard Mandarin syllables (excluding tone marks, using 'v' for ü).
@@ -80,7 +80,7 @@ describe('SchemeRegistry & 400+ Mandarin Syllables Coverage', () => {
   });
 
   it('matches golden boundary test cases across all 5 schemes', () => {
-    const cases: { py: string; expected: Record<SchemeId, string> }[] = [
+    const cases: { py: string; expected: Record<BuiltInSchemeId, string> }[] = [
       { py: 'kong', expected: { zrm: 'ks', xiaohe: 'ks', ms: 'ks', sogou: 'ks', abc: 'ks' } },
       { py: 'yue', expected: { zrm: 'yt', xiaohe: 'yt', ms: 'yt', sogou: 'yt', abc: 'ym' } },
       { py: 'yuan', expected: { zrm: 'yr', xiaohe: 'yr', ms: 'yr', sogou: 'yr', abc: 'yp' } },
@@ -103,7 +103,7 @@ describe('SchemeRegistry & 400+ Mandarin Syllables Coverage', () => {
     ];
 
     for (const tc of cases) {
-      for (const schemeId of Object.keys(tc.expected) as SchemeId[]) {
+      for (const schemeId of Object.keys(tc.expected) as BuiltInSchemeId[]) {
         const scheme = getScheme(schemeId);
         const res = encodeSyllable(tc.py, scheme);
         expect(res?.code, `${schemeId} "${tc.py}"`).toBe(tc.expected[schemeId]);

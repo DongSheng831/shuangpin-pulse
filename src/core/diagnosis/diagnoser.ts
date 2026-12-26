@@ -64,10 +64,20 @@ export function getDimensionMeta(
   const zh = scheme.initials.zh.toUpperCase();
   const ch = scheme.initials.ch.toUpperCase();
   const sh = scheme.initials.sh.toUpperCase();
-  const zeroRule =
+  let zeroRule =
     scheme.zeroInitialMode === 'fixed_o'
       ? '零声母固定以 O 引导（如 啊=OA）'
       : '零声母按音节首字母自映射/引导';
+  if (scheme.customZeroInitial) {
+    if (scheme.customZeroInitial.mode === 'fixed_key') {
+      const fk = (scheme.customZeroInitial.fixedKey || 'o').toUpperCase();
+      zeroRule = `零声母固定以 ${fk} 引导`;
+    } else if (scheme.customZeroInitial.mode === 'custom_map') {
+      zeroRule = '零声母按自定义特例映射表编码';
+    } else {
+      zeroRule = '零声母按音节首字母自映射/引导';
+    }
+  }
 
   return {
     nasal: {
@@ -277,9 +287,11 @@ export function diagnoseError(
     }
 
     // 4. n/l 与 f/h 混淆
+    const keyN = scheme.initials.n || 'n';
+    const keyL = scheme.initials.l || 'l';
     if (
-      (target.initial === 'n' && t1 === 'l') ||
-      (target.initial === 'l' && t1 === 'n')
+      (target.initial === 'n' && t1 === keyL) ||
+      (target.initial === 'l' && t1 === keyN)
     ) {
       return {
         dimension: 'nlfh',
@@ -294,9 +306,11 @@ export function diagnoseError(
       };
     }
 
+    const keyF = scheme.initials.f || 'f';
+    const keyH = scheme.initials.h || 'h';
     if (
-      (target.initial === 'f' && t1 === 'h') ||
-      (target.initial === 'h' && t1 === 'f')
+      (target.initial === 'f' && t1 === keyH) ||
+      (target.initial === 'h' && t1 === keyF)
     ) {
       return {
         dimension: 'nlfh',
@@ -318,10 +332,16 @@ export function diagnoseError(
     const isDirectFullPySlip =
       typedCode === target.pinyin.slice(0, 2) && typedCode !== exp;
     if (isNonAdjacentLeadErr || isDirectFullPySlip) {
-      const ruleHint =
+      let ruleHint =
         scheme.zeroInitialMode === 'fixed_o'
           ? `${scheme.name}零声母固定用 O 引导，例如「${target.char}」应敲 ${exp.toUpperCase()}。`
           : `${scheme.name}零声母以音节首字母引导（单字母韵母双击），「${target.char}」应敲 ${exp.toUpperCase()}。`;
+      if (scheme.customZeroInitial?.mode === 'fixed_key') {
+        const fk = (scheme.customZeroInitial.fixedKey || 'o').toUpperCase();
+        ruleHint = `${scheme.name}零声母固定用 ${fk} 引导，「${target.char}」应敲 ${exp.toUpperCase()}。`;
+      } else if (scheme.customZeroInitial?.mode === 'custom_map') {
+        ruleHint = `${scheme.name}零声母采用自定义映射，「${target.char}」应敲 ${exp.toUpperCase()}。`;
+      }
       return {
         dimension: 'zero_initial',
         badge: '零声母规则遗忘',

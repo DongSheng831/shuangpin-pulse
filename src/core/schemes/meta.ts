@@ -1,7 +1,7 @@
-import type { SchemeId } from './types';
+import type { BuiltInSchemeId, CustomSchemeId } from './types';
 
 export interface SchemeMeta {
-  id: SchemeId;
+  id: BuiltInSchemeId;
   name: string;
   shortName: string;
   englishName: string;
@@ -10,7 +10,7 @@ export interface SchemeMeta {
   previewBadges: string[];
 }
 
-export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
+export const SCHEME_META_REGISTRY: Record<BuiltInSchemeId, SchemeMeta> = {
   zrm: {
     id: 'zrm',
     name: '自然码',
@@ -58,20 +58,32 @@ export const SCHEME_META_REGISTRY: Record<SchemeId, SchemeMeta> = {
   }
 };
 
-export const SCHEME_ORDER: SchemeId[] = ['zrm', 'xiaohe', 'ms', 'sogou', 'abc'];
+export const SCHEME_ORDER: BuiltInSchemeId[] = ['zrm', 'xiaohe', 'ms', 'sogou', 'abc'];
 
 export const SCHEME_META_LIST: SchemeMeta[] = SCHEME_ORDER.map(
   (id) => SCHEME_META_REGISTRY[id]
 );
 
+export function isBuiltInSchemeId(
+  id: string | null | undefined
+): id is BuiltInSchemeId {
+  return Boolean(id && id in SCHEME_META_REGISTRY);
+}
+
+export function isCustomSchemeId(
+  id: string | null | undefined
+): id is CustomSchemeId {
+  return typeof id === 'string' && id.startsWith('custom_');
+}
+
 export function getSchemeMeta(id: string | null | undefined): SchemeMeta {
-  if (id && id in SCHEME_META_REGISTRY) {
-    return SCHEME_META_REGISTRY[id as SchemeId];
+  if (isBuiltInSchemeId(id)) {
+    return SCHEME_META_REGISTRY[id];
   }
   return SCHEME_META_REGISTRY.zrm;
 }
 
-export const SCHEME_SLUGS: Record<SchemeId, string> = {
+export const SCHEME_SLUGS: Record<BuiltInSchemeId, string> = {
   zrm: 'ziranma',
   xiaohe: 'xiaohe',
   ms: 'microsoft',
@@ -79,7 +91,7 @@ export const SCHEME_SLUGS: Record<SchemeId, string> = {
   abc: 'abc'
 };
 
-const SCHEME_ALIAS_MAP: Record<string, SchemeId> = {
+const SCHEME_ALIAS_MAP: Record<string, BuiltInSchemeId> = {
   zrm: 'zrm',
   ziranma: 'zrm',
   xiaohe: 'xiaohe',
@@ -91,11 +103,16 @@ const SCHEME_ALIAS_MAP: Record<string, SchemeId> = {
   abc: 'abc'
 };
 
-export function getSchemeSlug(id: SchemeId): string {
-  return SCHEME_SLUGS[id];
+export function getSchemeSlug(id: string): string {
+  if (isBuiltInSchemeId(id)) {
+    return SCHEME_SLUGS[id];
+  }
+  return SCHEME_SLUGS.zrm;
 }
 
-export function resolveSchemeParam(raw: string | null | undefined): SchemeId | null {
+export function resolveSchemeParam(
+  raw: string | null | undefined
+): BuiltInSchemeId | null {
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase();
   return SCHEME_ALIAS_MAP[normalized] ?? null;
